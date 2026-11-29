@@ -89,9 +89,9 @@ namespace AlAmalBusiness.Application.Services.Imp.CRM
 
             var proposed = new LeadEditValues
             {
-                Name = Clean(request.Name),
+                Name = LeadService.LeadName(request.Name),
                 CountryKey = Clean(request.CountryKey),
-                PhoneNum = Clean(request.PhoneNum),
+                PhoneNum = LeadService.StripSpaces(request.PhoneNum),
                 NickName = Clean(request.NickName),
                 Description = request.Description,
                 PaymentWay = request.PaymentWay,

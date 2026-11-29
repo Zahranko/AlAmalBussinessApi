@@ -69,6 +69,19 @@ namespace AlAmalBusiness.Application.Services.Imp.CRM
             _editRequestRepo = editRequestRepo;
         }
 
+        // What a case with no patient name is saved as (create and every edit).
+        internal const string NoName = "No name";
+
+        internal static string LeadName(string? name) =>
+            string.IsNullOrWhiteSpace(name) ? NoName : name.Trim();
+
+        internal static string? StripSpaces(string? value)
+        {
+            if (value is null) return null;
+            var compact = string.Concat(value.Where(c => !char.IsWhiteSpace(c)));
+            return compact.Length == 0 ? null : compact;
+        }
+
         private Task<T> CachedAsync<T>(string key, Func<Task<T>> factory) =>
             _cache.GetOrCreateAsync(key, entry =>
             {
@@ -103,9 +116,10 @@ namespace AlAmalBusiness.Application.Services.Imp.CRM
 
             var newLead = new Lead
             {
-                Name = lead.Name,
+                Name = LeadName(lead.Name),
                 CountryKey = lead.CountryKey,
-                PhoneNum = lead.PhoneNum,
+                // Spaces inside a typed or pasted number ("79 123 4567") are dropped.
+                PhoneNum = StripSpaces(lead.PhoneNum),
                 NickName = lead.NickName,
                 Description = lead.Description,
                 PaymentWay = lead.PaymentWay,
@@ -398,9 +412,9 @@ namespace AlAmalBusiness.Application.Services.Imp.CRM
         // (separate from the follow-up's own note) only when something changed.
         private void ApplyPendingContactInfoUpdate(Lead lead, FollowUpLeadDTO request, string userId)
         {
-            var newName = request.Name is not null ? request.Name.Trim() : lead.Name;
+            var newName = request.Name is not null ? LeadName(request.Name) : lead.Name;
             var newCountryKey = request.CountryKey is not null ? request.CountryKey.Trim() : lead.CountryKey;
-            var newPhoneNum = request.PhoneNum is not null ? request.PhoneNum.Trim() : lead.PhoneNum;
+            var newPhoneNum = request.PhoneNum is not null ? StripSpaces(request.PhoneNum) : lead.PhoneNum;
             var newNickName = request.NickName is not null
                 ? (string.IsNullOrWhiteSpace(request.NickName) ? null : request.NickName.Trim())
                 : lead.NickName;
@@ -514,6 +528,10 @@ namespace AlAmalBusiness.Application.Services.Imp.CRM
         {
             // The lookup navigations feed the "old value" side of the change note.
             var lead = await GetLeadOrThrow(id, includeLookups: true);
+
+            // Same rules as create: blank name = "No name", no spaces in the phone.
+            request.Name = LeadName(request.Name);
+            request.PhoneNum = StripSpaces(request.PhoneNum);
 
             var referalSource = await _referalSourceRepo.GetByIdAsync(request.ReferalId);
             if (referalSource == null || !referalSource.IsActive)

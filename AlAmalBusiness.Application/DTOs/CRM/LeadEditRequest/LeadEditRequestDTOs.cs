@@ -10,7 +10,8 @@ namespace AlAmalBusiness.Application.DTOs.CRM.LeadEditRequest
     // by exactly the code an admin's own edit goes through.
     public class CreateLeadEditRequestDTO
     {
-        [Required, StringLength(200)]
+        // Optional: a blank name is saved as "No name" (LeadService).
+        [StringLength(200)]
         public string? Name { get; set; }
         [Required, StringLength(10)]
         public string? CountryKey { get; set; }

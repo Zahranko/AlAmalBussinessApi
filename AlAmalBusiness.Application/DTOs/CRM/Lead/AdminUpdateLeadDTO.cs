@@ -10,7 +10,7 @@ namespace AlAmalBusiness.Application.DTOs.CRM.Lead
     {
         // Lengths match the Leads columns (AppDbContext), so an over-long value
         // is a 400 here instead of a truncation 500 from the database.
-        [Required]
+        // Optional: a blank name is saved as "No name" (LeadService).
         [StringLength(200)]
         public string? Name { get; set; }
         [Required]
