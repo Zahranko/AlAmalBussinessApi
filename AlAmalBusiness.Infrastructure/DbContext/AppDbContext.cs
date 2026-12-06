@@ -1,4 +1,4 @@
-using AlAmalBusiness.Domain.Models;
+﻿using AlAmalBusiness.Domain.Models;
 using AlAmalBusiness.Domain.Models.Appointments;
 using AlAmalBusiness.Domain.Models.Attendance;
 using AlAmalBusiness.Domain.Models.CarChecks;
@@ -60,6 +60,7 @@ public class AppDbContext : IdentityDbContext<User>
       public DbSet<CarCheckSheet> CarCheckSheets { get; set; }
       public DbSet<CarCheckDay> CarCheckDays { get; set; }
       public DbSet<CarTrip> CarTrips { get; set; }
+      public DbSet<FuelRefill> FuelRefills { get; set; }
 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -651,6 +652,32 @@ public class AppDbContext : IdentityDbContext<User>
         modelBuilder.Entity<CarTrip>().HasIndex(t => new { t.CarId, t.DepartedAt });
         modelBuilder.Entity<CarTrip>().HasIndex(t => new { t.DriverId, t.CreatedAt });
         modelBuilder.Entity<CarTrip>().HasIndex(t => t.CreatedAt);
+
+        // Fuel refills: the car and both users are Restrict — a car is
+        // retired with IsActive and a user disabled, never deleted out from
+        // under its refills. One index serves the per-car log (in order) and
+        // every aggregate over it.
+        modelBuilder.Entity<FuelRefill>()
+            .HasOne(f => f.Car)
+            .WithMany()
+            .HasForeignKey(f => f.CarId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<FuelRefill>()
+            .HasOne(f => f.CreatedBy)
+            .WithMany()
+            .HasForeignKey(f => f.CreatedById)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<FuelRefill>()
+            .HasOne(f => f.LastEditedBy)
+            .WithMany()
+            .HasForeignKey(f => f.LastEditedById)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<FuelRefill>().Property(f => f.Amount).HasPrecision(10, 3);
+        modelBuilder.Entity<FuelRefill>().Property(f => f.Liters).HasPrecision(8, 2);
+        modelBuilder.Entity<FuelRefill>().HasIndex(f => new { f.CarId, f.CreatedAt });
 
         // ---------- Tickets ----------
 

@@ -235,6 +235,22 @@ The paper "أمر حركة" (driver, companion, destination, odometer before/aft
 - `GET ?from&to&carId&page&pageSize` (≤500, newest first) filters on `DepartedAt ?? CreatedAt`. Indexes `(CarId, DepartedAt)`, `(DriverId, CreatedAt)`, `CreatedAt`.
 - Console: `/sc/trips` (`CarTrips`) — see that repo's AGENTS.md.
 
+### Security: fuel / المحروقات (added 2026-12-06)
+
+One row per refill of a security car: `FuelRefill` (`Models/CarChecks/FuelRefill.cs`), `FuelRefillRepo`, `FuelService`, `FuelController` (`api/Fuel`), migration `FuelRefills`. The car is a FK to `SecurityCars` (`Restrict`), the same managed list as car checks and trips.
+
+- Fields: `Odometer` (int km), `Amount` (decimal(10,3) JOD, required), `Liters` (decimal(8,2), optional), `CreatedById` = **the signed-in user, never typed**, `CreatedAt` (`AppClock.Now`), plus `LastEditedById/At` when an Admin changes one.
+- **Readings only go forward**: a new refill may not read lower than the car's highest, and an Admin's edit must stay between the refills either side of it (`GetNeighbourOdometersAsync`, ordered by `CreatedAt`, then id). That is what keeps "second − first" from going negative anywhere.
+- **Roles**: class gate Driver + SecurityEmp + SecurityManager + Admin. All of them read any car's log and add refills; `PUT`/`DELETE refills/{id}` and `GET cars/{id}/stats` are **Admin** only.
+- Endpoints: `GET cars` (active cars, plus retired ones with refills, each with its count, last odometer and last refill time), `GET cars/{id}/refills?from&to` (car + refills newest first, each with `distanceSincePrevious`), `POST refills`, `PUT/DELETE refills/{id}`, `GET cars/{id}/stats?from&to`.
+- **Stats** are computed in `FuelService` from the period's refills (one query; a car has a few a week):
+  - first/last odometer, `TotalKm` = last − first, `TotalPaid` = every refill in the period;
+  - `CostPerKm` = (paid − the **last** refill's amount) / TotalKm, because the last fill hasn't been driven yet;
+  - `Months`: km = the pairs whose second refill falls in that month, so the months add up to TotalKm;
+  - `Pairs`: each refill beside the next — distance = second − first, both amounts, `CostPerKm` = the first's amount / distance (the fuel bought at the first drove that distance), km/litre when the first has litres.
+  - Litre totals are null unless every refill in the set has litres, so a partial sum never passes for the total.
+- Console: `/sc/fuel` (cars) → `/sc/fuel/[id]` (form + log; Admin also gets edit/delete and the report). Not in the mobile app.
+
 ### My profile (added 2026-11-10)
 
 `ProfileController` (`api/Profile`, any signed-in user — no role gate, PerUserLimit) → `ProfileService` → `ProfileRepo` (`Domain/IRepositories/Profile`). **Every action is the caller's own account, taken from the token; no route carries an id.** `GET` (name, username, department + extra departments, roles), `PUT name` (display `FullName`, 2-100 chars, spaces collapsed; the login username is untouched; reaches the token on the next refresh), `POST password` (current + new; a wrong current password counts toward the login lockout via `AccessFailedAsync`, a locked account is refused, Identity's refusal reasons are folded into `message`; success revokes **every** refresh token of the account — the console signs the browser straight back in with the new password), `GET stats` ("my status": one section per role area held — CRM, feedback, appointments, questionnaires, tickets raised/solved, maintenance raised/solved/overview, mammogram, attendance, security, driver — each a list of `{key, value}` counts, keys translated by the console). **Admin never gets a section** (the user's rule: status is for the roles that do work). Counts are about the caller (created/claimed/closed by me) or their token's departments, "this month" in Jordan time; plain `CountAsync`s run one after another on the one DbContext. The CRM success count reads `LeadHistories`, so it excludes deleted leads itself.

@@ -831,6 +831,52 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.ToTable("CarTrips");
                 });
 
+            modelBuilder.Entity("AlAmalBusiness.Domain.Models.CarChecks.FuelRefill", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(10, 3)
+                        .HasColumnType("decimal(10,3)");
+
+                    b.Property<int>("CarId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedById")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime?>("LastEditedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LastEditedById")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<decimal?>("Liters")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<int>("Odometer")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("LastEditedById");
+
+                    b.HasIndex("CarId", "CreatedAt");
+
+                    b.ToTable("FuelRefills");
+                });
+
             modelBuilder.Entity("AlAmalBusiness.Domain.Models.CarChecks.SecurityCar", b =>
                 {
                     b.Property<int>("Id")
@@ -2459,6 +2505,32 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.Navigation("Car");
 
                     b.Navigation("Driver");
+
+                    b.Navigation("LastEditedBy");
+                });
+
+            modelBuilder.Entity("AlAmalBusiness.Domain.Models.CarChecks.FuelRefill", b =>
+                {
+                    b.HasOne("AlAmalBusiness.Domain.Models.CarChecks.SecurityCar", "Car")
+                        .WithMany()
+                        .HasForeignKey("CarId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AlAmalBusiness.Domain.Models.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AlAmalBusiness.Domain.Models.User", "LastEditedBy")
+                        .WithMany()
+                        .HasForeignKey("LastEditedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Car");
+
+                    b.Navigation("CreatedBy");
 
                     b.Navigation("LastEditedBy");
                 });
