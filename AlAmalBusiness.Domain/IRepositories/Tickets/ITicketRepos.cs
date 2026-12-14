@@ -52,4 +52,14 @@ namespace AlAmalBusiness.Domain.IRepositories.Tickets
         Task SaveChangesAsync();
         Task<bool> IsNameExist(string name, int excludeId);
     }
+
+    public interface ITicketInvoiceLocationRepo
+    {
+        Task<List<TicketInvoiceLocation>> GetAllAsync();
+        Task<List<TicketInvoiceLocation>> GetActiveAsync();
+        Task<TicketInvoiceLocation?> GetByIdAsync(int id);
+        Task CreateAsync(TicketInvoiceLocation location);
+        Task SaveChangesAsync();
+        Task<bool> IsNameExist(string name, int excludeId);
+    }
 }

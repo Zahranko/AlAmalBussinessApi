@@ -23,6 +23,8 @@ namespace AlAmalBusiness.Domain.IRepositories.Tickets
         public string? CategoryName { get; set; }
         public int? ProcedureId { get; set; }
         public string? ProcedureName { get; set; }
+        public int? InvoiceLocationId { get; set; }
+        public string? InvoiceLocationName { get; set; }
         public bool IsInsurance { get; set; }
         public bool IsDelayed { get; set; }
         public string? SourceUrl { get; set; }

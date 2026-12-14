@@ -42,6 +42,7 @@ namespace AlAmalBusiness.Application.Services.Imp.Tickets
         private readonly ITicketHistoryRepo _historyRepo;
         private readonly ITicketCategoryRepo _categoryRepo;
         private readonly ITicketProcedureRepo _procedureRepo;
+        private readonly ITicketInvoiceLocationRepo _invoiceLocationRepo;
         private readonly IUserRepo _userRepo;
         private readonly IEmailQueue _emailQueue;
         private readonly IPushNotifier _push;
@@ -66,6 +67,7 @@ namespace AlAmalBusiness.Application.Services.Imp.Tickets
             ITicketHistoryRepo historyRepo,
             ITicketCategoryRepo categoryRepo,
             ITicketProcedureRepo procedureRepo,
+            ITicketInvoiceLocationRepo invoiceLocationRepo,
             IUserRepo userRepo,
             IEmailQueue emailQueue,
             IPushNotifier push,
@@ -80,6 +82,7 @@ namespace AlAmalBusiness.Application.Services.Imp.Tickets
             _historyRepo = historyRepo;
             _categoryRepo = categoryRepo;
             _procedureRepo = procedureRepo;
+            _invoiceLocationRepo = invoiceLocationRepo;
             _userRepo = userRepo;
             _emailQueue = emailQueue;
             _push = push;
@@ -93,13 +96,15 @@ namespace AlAmalBusiness.Application.Services.Imp.Tickets
             // which does not allow concurrent queries.
             var categories = await _categoryRepo.GetActiveAsync();
             var procedures = await _procedureRepo.GetActiveAsync();
+            var invoiceLocations = await _invoiceLocationRepo.GetActiveAsync();
 
             return new TicketFormOptionsResponse
             {
                 Categories = categories.Select(c => new TicketOptionResponse { Id = c.Id, Name = c.Name }).ToList(),
                 Procedures = procedures
                     .Select(p => new TicketProcedureOptionResponse { Id = p.Id, Name = p.Name, AllowsInsurance = p.AllowsInsurance })
-                    .ToList()
+                    .ToList(),
+                InvoiceLocations = invoiceLocations.Select(l => new TicketOptionResponse { Id = l.Id, Name = l.Name }).ToList()
             };
         }
 
@@ -132,6 +137,13 @@ namespace AlAmalBusiness.Application.Services.Imp.Tickets
                 allowsInsurance = procedure.AllowsInsurance;
             }
 
+            if (request.InvoiceLocationId.HasValue)
+            {
+                var location = await _invoiceLocationRepo.GetByIdAsync(request.InvoiceLocationId.Value);
+                if (location == null || !location.IsActive)
+                    return Failed("موقع الفاتورة المختار غير متاح.");
+            }
+
             if (request.IsInsurance && !allowsInsurance)
                 return Failed("تأمين التذكرة متاح فقط لإجراء فتح الفاتورة.");
 
@@ -151,6 +163,7 @@ namespace AlAmalBusiness.Application.Services.Imp.Tickets
                 SourceUrl = sourceUrl,
                 CategoryId = request.CategoryId,
                 ProcedureId = request.ProcedureId,
+                InvoiceLocationId = request.InvoiceLocationId,
                 Reason = Clean(request.Reason),
                 IsInsurance = request.IsInsurance,
                 CreatedById = actor.UserId,
@@ -590,6 +603,8 @@ namespace AlAmalBusiness.Application.Services.Imp.Tickets
                     CategoryName = ticket.CategoryName,
                     ProcedureId = ticket.ProcedureId,
                     ProcedureName = ticket.ProcedureName,
+                    InvoiceLocationId = ticket.InvoiceLocationId,
+                    InvoiceLocationName = ticket.InvoiceLocationName,
                     IsInsurance = ticket.IsInsurance,
                     SourceUrl = ticket.SourceUrl,
                     CreatedById = ticket.CreatedById,
@@ -720,6 +735,8 @@ namespace AlAmalBusiness.Application.Services.Imp.Tickets
             target.CategoryName = row.CategoryName;
             target.ProcedureId = row.ProcedureId;
             target.ProcedureName = row.ProcedureName;
+            target.InvoiceLocationId = row.InvoiceLocationId;
+            target.InvoiceLocationName = row.InvoiceLocationName;
             target.IsInsurance = row.IsInsurance;
             target.IsDelayed = row.IsDelayed;
             target.SourceUrl = row.SourceUrl;

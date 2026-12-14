@@ -44,6 +44,8 @@ namespace AlAmalBusiness.Infrastructure.Repository.Imp.Tickets
             CategoryName = t.Category!.Name,
             ProcedureId = t.ProcedureId,
             ProcedureName = t.Procedure!.Name,
+            InvoiceLocationId = t.InvoiceLocationId,
+            InvoiceLocationName = t.InvoiceLocation!.Name,
             IsInsurance = t.IsInsurance,
             IsDelayed = t.IsDelayed,
             SourceUrl = t.SourceUrl,
@@ -72,6 +74,8 @@ namespace AlAmalBusiness.Infrastructure.Repository.Imp.Tickets
                     CategoryName = t.Category!.Name,
                     ProcedureId = t.ProcedureId,
                     ProcedureName = t.Procedure!.Name,
+                    InvoiceLocationId = t.InvoiceLocationId,
+                    InvoiceLocationName = t.InvoiceLocation!.Name,
                     IsInsurance = t.IsInsurance,
                     IsDelayed = t.IsDelayed,
                     SourceUrl = t.SourceUrl,
@@ -447,5 +451,35 @@ namespace AlAmalBusiness.Infrastructure.Repository.Imp.Tickets
 
         public Task<bool> IsNameExist(string name, int excludeId) =>
             _context.TicketProcedures.AnyAsync(p => p.Name == name && p.Id != excludeId);
+    }
+
+    public class TicketInvoiceLocationRepo : ITicketInvoiceLocationRepo
+    {
+        private readonly AppDbContext _context;
+
+        public TicketInvoiceLocationRepo(AppDbContext context)
+        {
+            _context = context;
+        }
+
+        public Task<List<TicketInvoiceLocation>> GetAllAsync() =>
+            _context.TicketInvoiceLocations.AsNoTracking().OrderBy(l => l.Name).ToListAsync();
+
+        public Task<List<TicketInvoiceLocation>> GetActiveAsync() =>
+            _context.TicketInvoiceLocations.AsNoTracking().Where(l => l.IsActive).OrderBy(l => l.Name).ToListAsync();
+
+        public Task<TicketInvoiceLocation?> GetByIdAsync(int id) =>
+            _context.TicketInvoiceLocations.FirstOrDefaultAsync(l => l.Id == id);
+
+        public async Task CreateAsync(TicketInvoiceLocation location)
+        {
+            _context.TicketInvoiceLocations.Add(location);
+            await _context.SaveChangesAsync();
+        }
+
+        public Task SaveChangesAsync() => _context.SaveChangesAsync();
+
+        public Task<bool> IsNameExist(string name, int excludeId) =>
+            _context.TicketInvoiceLocations.AnyAsync(l => l.Name == name && l.Id != excludeId);
     }
 }

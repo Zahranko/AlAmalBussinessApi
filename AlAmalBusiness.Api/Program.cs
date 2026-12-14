@@ -94,6 +94,7 @@ builder.Services.AddScoped<IAppointmentReferralSourceRepo, AppointmentReferralSo
 builder.Services.AddScoped<ITicketRepo, TicketRepo>();
 builder.Services.AddScoped<ITicketHistoryRepo, TicketHistoryRepo>();
 builder.Services.AddScoped<ITicketCategoryRepo, TicketCategoryRepo>();
+builder.Services.AddScoped<ITicketInvoiceLocationRepo, TicketInvoiceLocationRepo>();
 builder.Services.AddScoped<ITicketProcedureRepo, TicketProcedureRepo>();
 builder.Services.AddScoped<IMaintenanceTicketRepo, MaintenanceTicketRepo>();
 builder.Services.AddScoped<IMaintenanceTicketHistoryRepo, MaintenanceTicketHistoryRepo>();

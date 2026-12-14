@@ -1788,6 +1788,9 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.Property<int?>("DepartmentId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("InvoiceLocationId")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsDelayed")
                         .HasColumnType("bit");
 
@@ -1831,6 +1834,8 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("InvoiceLocationId");
 
                     b.HasIndex("ProcedureId");
 
@@ -1903,6 +1908,30 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.HasIndex("TicketId", "CreatedAt");
 
                     b.ToTable("TicketHistories");
+                });
+
+            modelBuilder.Entity("AlAmalBusiness.Domain.Models.Tickets.TicketInvoiceLocation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("TicketInvoiceLocations");
                 });
 
             modelBuilder.Entity("AlAmalBusiness.Domain.Models.Tickets.TicketProcedure", b =>
@@ -2784,6 +2813,11 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                         .HasForeignKey("DepartmentId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("AlAmalBusiness.Domain.Models.Tickets.TicketInvoiceLocation", "InvoiceLocation")
+                        .WithMany()
+                        .HasForeignKey("InvoiceLocationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("AlAmalBusiness.Domain.Models.Tickets.TicketProcedure", "Procedure")
                         .WithMany()
                         .HasForeignKey("ProcedureId")
@@ -2796,6 +2830,8 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.Navigation("CreatedBy");
 
                     b.Navigation("Department");
+
+                    b.Navigation("InvoiceLocation");
 
                     b.Navigation("Procedure");
                 });

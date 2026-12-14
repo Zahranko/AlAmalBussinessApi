@@ -28,6 +28,9 @@ namespace AlAmalBusiness.Application.DTOs.Tickets
         public int? CategoryId { get; set; }
         public int? ProcedureId { get; set; }
 
+        // موقع الفاتورة — optional, an active entry of its admin list.
+        public int? InvoiceLocationId { get; set; }
+
         // Why it was raised, in the raiser's words — free text, several
         // lines allowed. Was a picked TicketReasons id until 2026-09-19.
         //

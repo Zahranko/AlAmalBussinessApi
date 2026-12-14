@@ -50,5 +50,9 @@ namespace AlAmalBusiness.Application.Services.Interface.Tickets
         Task<List<TicketProcedureItemDTO>> GetProceduresAsync();
         Task<TicketListResponse<TicketProcedureItemDTO>> CreateProcedureAsync(TicketProcedureItemDTO dto);
         Task<TicketListResponse<TicketProcedureItemDTO>> UpdateProcedureAsync(int id, TicketProcedureItemDTO dto);
+
+        Task<List<TicketListItemDTO>> GetInvoiceLocationsAsync();
+        Task<TicketListResponse<TicketListItemDTO>> CreateInvoiceLocationAsync(TicketListItemDTO dto);
+        Task<TicketListResponse<TicketListItemDTO>> UpdateInvoiceLocationAsync(int id, TicketListItemDTO dto);
     }
 }

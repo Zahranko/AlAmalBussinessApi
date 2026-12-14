@@ -36,4 +36,17 @@ namespace AlAmalBusiness.Domain.Models.Tickets
         // the procedure in Settings can't quietly break the routing.
         public bool AllowsInsurance { get; set; }
     }
+
+    // موقع الفاتورة — where the invoice a ticket is about lives. Optional on
+    // the ticket and purely descriptive, like the category. Added 2026-12-14.
+    public class TicketInvoiceLocation
+    {
+        [Key]
+        public int Id { get; set; }
+
+        [Required]
+        public string Name { get; set; } = string.Empty;
+
+        public bool IsActive { get; set; } = true;
+    }
 }

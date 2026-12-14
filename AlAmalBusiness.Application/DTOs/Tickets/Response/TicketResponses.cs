@@ -17,6 +17,9 @@ namespace AlAmalBusiness.Application.DTOs.Tickets.Response
         public string? CategoryName { get; set; }
         public int? ProcedureId { get; set; }
         public string? ProcedureName { get; set; }
+        // موقع الفاتورة, optional.
+        public int? InvoiceLocationId { get; set; }
+        public string? InvoiceLocationName { get; set; }
         // True when the ticket belongs to the insurance desk alone.
         public bool IsInsurance { get; set; }
         // Parked at the back of the queue by the support desk.
@@ -69,6 +72,7 @@ namespace AlAmalBusiness.Application.DTOs.Tickets.Response
     {
         public List<TicketOptionResponse> Categories { get; set; } = new();
         public List<TicketProcedureOptionResponse> Procedures { get; set; } = new();
+        public List<TicketOptionResponse> InvoiceLocations { get; set; } = new();
     }
 
     // A procedure, plus whether picking it lets the raiser tick "insurance"

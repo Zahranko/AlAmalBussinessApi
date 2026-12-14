@@ -17,11 +17,16 @@ namespace AlAmalBusiness.Application.Services.Imp.Tickets
     {
         private readonly ITicketCategoryRepo _categories;
         private readonly ITicketProcedureRepo _procedures;
+        private readonly ITicketInvoiceLocationRepo _invoiceLocations;
 
-        public TicketListService(ITicketCategoryRepo categories, ITicketProcedureRepo procedures)
+        public TicketListService(
+            ITicketCategoryRepo categories,
+            ITicketProcedureRepo procedures,
+            ITicketInvoiceLocationRepo invoiceLocations)
         {
             _categories = categories;
             _procedures = procedures;
+            _invoiceLocations = invoiceLocations;
         }
 
         // ---------- categories ----------
@@ -98,6 +103,39 @@ namespace AlAmalBusiness.Application.Services.Imp.Tickets
             if (dto.AllowsInsurance.HasValue) entity.AllowsInsurance = dto.AllowsInsurance.Value;
             await _procedures.SaveChangesAsync();
             return Ok(ToProcedureDto(entity));
+        }
+
+        // ---------- invoice locations (موقع الفاتورة) ----------
+
+        public async Task<List<TicketListItemDTO>> GetInvoiceLocationsAsync() =>
+            (await _invoiceLocations.GetAllAsync()).Select(l => ToDto(l.Id, l.Name, l.IsActive)).ToList();
+
+        public async Task<TicketListResponse<TicketListItemDTO>> CreateInvoiceLocationAsync(TicketListItemDTO dto)
+        {
+            var name = Clean(dto.Name);
+            if (name == null) return Failed<TicketListItemDTO>("Invoice location name is empty.");
+            if (await _invoiceLocations.IsNameExist(name, 0))
+                return Failed<TicketListItemDTO>($"Invoice location with name '{name}' already exists.");
+
+            var entity = new TicketInvoiceLocation { Name = name, IsActive = dto.IsActive };
+            await _invoiceLocations.CreateAsync(entity);
+            return Ok(ToDto(entity.Id, entity.Name, entity.IsActive));
+        }
+
+        public async Task<TicketListResponse<TicketListItemDTO>> UpdateInvoiceLocationAsync(int id, TicketListItemDTO dto)
+        {
+            var entity = await _invoiceLocations.GetByIdAsync(id);
+            if (entity == null) return Missing<TicketListItemDTO>($"Invoice location with ID {id} not found.");
+
+            var name = Clean(dto.Name);
+            if (name == null) return Failed<TicketListItemDTO>("Invoice location name is empty.");
+            if (await _invoiceLocations.IsNameExist(name, id))
+                return Failed<TicketListItemDTO>($"Invoice location with name '{name}' already exists.");
+
+            entity.Name = name;
+            entity.IsActive = dto.IsActive;
+            await _invoiceLocations.SaveChangesAsync();
+            return Ok(ToDto(entity.Id, entity.Name, entity.IsActive));
         }
 
         // ---------- helpers ----------

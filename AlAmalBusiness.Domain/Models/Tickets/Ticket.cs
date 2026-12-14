@@ -49,6 +49,11 @@ namespace AlAmalBusiness.Domain.Models.Tickets
         public int? ProcedureId { get; set; }
         public TicketProcedure? Procedure { get; set; }
 
+        // موقع الفاتورة, from its own admin list. Optional and descriptive;
+        // nothing routes on it. Added 2026-12-14.
+        public int? InvoiceLocationId { get; set; }
+        public TicketInvoiceLocation? InvoiceLocation { get; set; }
+
         // Why the ticket was raised, in the raiser's own words. Free text
         // since 2026-09-19: it replaced a per-procedure TicketReasons picker
         // that an admin had to keep filled, and whose entries never said

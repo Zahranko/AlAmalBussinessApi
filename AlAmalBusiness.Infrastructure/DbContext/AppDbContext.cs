@@ -1,4 +1,4 @@
-﻿using AlAmalBusiness.Domain.Models;
+using AlAmalBusiness.Domain.Models;
 using AlAmalBusiness.Domain.Models.Appointments;
 using AlAmalBusiness.Domain.Models.Attendance;
 using AlAmalBusiness.Domain.Models.CarChecks;
@@ -45,6 +45,7 @@ public class AppDbContext : IdentityDbContext<User>
       public DbSet<TicketHistory> TicketHistories { get; set; }
       public DbSet<TicketCategory> TicketCategories { get; set; }
       public DbSet<TicketProcedure> TicketProcedures { get; set; }
+      public DbSet<TicketInvoiceLocation> TicketInvoiceLocations { get; set; }
       public DbSet<MaintenanceTicket> MaintenanceTickets { get; set; }
       public DbSet<MaintenanceTicketHistory> MaintenanceTicketHistories { get; set; }
       public DbSet<MammogramSheet> MammogramSheets { get; set; }
@@ -759,6 +760,15 @@ public class AppDbContext : IdentityDbContext<User>
         modelBuilder.Entity<TicketCategory>().HasIndex(c => c.Name).IsUnique();
         modelBuilder.Entity<TicketProcedure>().Property(p => p.Name).HasMaxLength(200);
         modelBuilder.Entity<TicketProcedure>().HasIndex(p => p.Name).IsUnique();
+        modelBuilder.Entity<TicketInvoiceLocation>().Property(l => l.Name).HasMaxLength(200);
+        modelBuilder.Entity<TicketInvoiceLocation>().HasIndex(l => l.Name).IsUnique();
+
+        // Retired with IsActive, never deleted out from under a ticket.
+        modelBuilder.Entity<Ticket>()
+            .HasOne(t => t.InvoiceLocation)
+            .WithMany()
+            .HasForeignKey(t => t.InvoiceLocationId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         // ---------- Maintenance tickets ----------
 

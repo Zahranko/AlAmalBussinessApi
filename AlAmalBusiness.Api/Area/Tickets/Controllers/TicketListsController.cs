@@ -45,6 +45,15 @@ namespace AlAmalBusiness.Api.Area.Tickets.Controllers
         [HttpPut("procedures/{id:int}")]
         public Task<IActionResult> UpdateProcedure(int id, TicketProcedureItemDTO dto) => Run(() => _lists.UpdateProcedureAsync(id, dto));
 
+        [HttpGet("invoice-locations")]
+        public async Task<IActionResult> GetInvoiceLocations() => Ok(await _lists.GetInvoiceLocationsAsync());
+
+        [HttpPost("invoice-locations")]
+        public Task<IActionResult> CreateInvoiceLocation(TicketListItemDTO dto) => Run(() => _lists.CreateInvoiceLocationAsync(dto));
+
+        [HttpPut("invoice-locations/{id:int}")]
+        public Task<IActionResult> UpdateInvoiceLocation(int id, TicketListItemDTO dto) => Run(() => _lists.UpdateInvoiceLocationAsync(id, dto));
+
         private async Task<IActionResult> Run<T>(Func<Task<TicketListResponse<T>>> action)
         {
             var result = await action();
