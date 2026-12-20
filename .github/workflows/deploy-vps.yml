@@ -92,6 +92,13 @@ jobs:
           SMTP_USER: ${{ secrets.PROD_SMTP_USERNAME }}
           SMTP_PASS: ${{ secrets.PROD_SMTP_PASSWORD }}
           WA_KEY: ${{ secrets.PROD_WHATSAPP_API_KEY }}
+          # The AI team's Claude key; unset = the team is off (see below).
+          AI_KEY: ${{ secrets.PROD_ANTHROPIC_API_KEY }}
+          # Meta (Facebook/Instagram) for the AI team: a system-user token, the
+          # hospital's Instagram business account id and the ad account id.
+          META_TOKEN: ${{ secrets.PROD_META_ACCESS_TOKEN }}
+          META_IG_ID: ${{ secrets.PROD_META_INSTAGRAM_USER_ID }}
+          META_AD_ACCOUNT: ${{ secrets.PROD_META_AD_ACCOUNT_ID }}
           # The whole Firebase service-account JSON; blank = phone push off.
           FCM_JSON: ${{ secrets.PROD_FIREBASE_SERVICE_ACCOUNT }}
           DIGEST: ${{ needs.build.outputs.digest }}
@@ -115,6 +122,14 @@ jobs:
             printf 'Email__Password=%s\n' "$SMTP_PASS"
             printf 'Email__FromAddress=%s\n' "$SMTP_USER"
             printf 'WhatsApp__ApiKey=%s\n' "$WA_KEY"
+            # Sent only once the secret exists: nginny-deploy refuses a key its
+            # app.conf ENV_KEYS doesn't list, so add Anthropic__ApiKey there first.
+            if [ -n "$AI_KEY" ]; then printf 'Anthropic__ApiKey=%s\n' "$AI_KEY"; fi
+            # Same rule: list Meta__AccessToken, Meta__InstagramUserId and
+            # Meta__AdAccountId in ENV_KEYS before adding these secrets.
+            if [ -n "$META_TOKEN" ]; then printf 'Meta__AccessToken=%s\n' "$META_TOKEN"; fi
+            if [ -n "$META_IG_ID" ]; then printf 'Meta__InstagramUserId=%s\n' "$META_IG_ID"; fi
+            if [ -n "$META_AD_ACCOUNT" ]; then printf 'Meta__AdAccountId=%s\n' "$META_AD_ACCOUNT"; fi
             # one line: an env file can't hold the key file's line breaks
             # (the private key's own "\n"s are escapes inside a JSON string, so they stay)
             printf 'Push__ServiceAccountJson=%s\n' "$(printf '%s' "$FCM_JSON" | tr -d '\r\n')"

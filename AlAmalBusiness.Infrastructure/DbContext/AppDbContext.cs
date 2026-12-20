@@ -1,4 +1,5 @@
 using AlAmalBusiness.Domain.Models;
+using AlAmalBusiness.Domain.Models.AiTeam;
 using AlAmalBusiness.Domain.Models.Appointments;
 using AlAmalBusiness.Domain.Models.Attendance;
 using AlAmalBusiness.Domain.Models.CarChecks;
@@ -62,6 +63,13 @@ public class AppDbContext : IdentityDbContext<User>
       public DbSet<CarCheckDay> CarCheckDays { get; set; }
       public DbSet<CarTrip> CarTrips { get; set; }
       public DbSet<FuelRefill> FuelRefills { get; set; }
+      public DbSet<AiPost> AiPosts { get; set; }
+      public DbSet<AiPostEvent> AiPostEvents { get; set; }
+      public DbSet<AiAnalysis> AiAnalyses { get; set; }
+      public DbSet<AiUsage> AiUsages { get; set; }
+      public DbSet<AiTeamSettings> AiTeamSettings { get; set; }
+      public DbSet<AiCompetitor> AiCompetitors { get; set; }
+      public DbSet<AiRun> AiRuns { get; set; }
 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -679,6 +687,89 @@ public class AppDbContext : IdentityDbContext<User>
         modelBuilder.Entity<FuelRefill>().Property(f => f.Amount).HasPrecision(10, 3);
         modelBuilder.Entity<FuelRefill>().Property(f => f.Liters).HasPrecision(8, 2);
         modelBuilder.Entity<FuelRefill>().HasIndex(f => new { f.CarId, f.CreatedAt });
+
+        // ---------- AI team ----------
+
+        // Users are Restrict (disabled, never deleted). Events go with their
+        // post. Text columns that hold model output are unbounded; the short
+        // ones get lengths so they aren't LOBs.
+        modelBuilder.Entity<AiPost>()
+            .HasOne(p => p.RequestedBy)
+            .WithMany()
+            .HasForeignKey(p => p.RequestedById)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<AiPost>().Property(p => p.Title).HasMaxLength(300);
+        modelBuilder.Entity<AiPost>().Property(p => p.Platform).HasMaxLength(40);
+        modelBuilder.Entity<AiPost>().Property(p => p.Format).HasMaxLength(40);
+        modelBuilder.Entity<AiPost>().Property(p => p.Procedure).HasMaxLength(200);
+        modelBuilder.Entity<AiPost>().Property(p => p.Audience).HasMaxLength(400);
+        modelBuilder.Entity<AiPost>().Property(p => p.Goal).HasMaxLength(400);
+        modelBuilder.Entity<AiPost>().Property(p => p.TopicHint).HasMaxLength(500);
+        modelBuilder.Entity<AiPost>().Property(p => p.CallToAction).HasMaxLength(400);
+        modelBuilder.Entity<AiPost>().Property(p => p.Hashtags).HasMaxLength(1000);
+        modelBuilder.Entity<AiPost>().HasIndex(p => new { p.Status, p.UpdatedAt });
+
+        modelBuilder.Entity<AiPostEvent>()
+            .HasOne(e => e.Post)
+            .WithMany(p => p.Events)
+            .HasForeignKey(e => e.PostId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<AiPostEvent>()
+            .HasOne(e => e.Actor)
+            .WithMany()
+            .HasForeignKey(e => e.ActorId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<AiAnalysis>()
+            .HasOne(a => a.CreatedBy)
+            .WithMany()
+            .HasForeignKey(a => a.CreatedById)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<AiUsage>().Property(u => u.Model).HasMaxLength(60);
+        modelBuilder.Entity<AiUsage>().Property(u => u.Task).HasMaxLength(40);
+        modelBuilder.Entity<AiUsage>().Property(u => u.CostUsd).HasPrecision(12, 6);
+        modelBuilder.Entity<AiUsage>().HasIndex(u => u.CreatedAt);
+
+        modelBuilder.Entity<AiPost>()
+            .HasOne(p => p.Run)
+            .WithMany()
+            .HasForeignKey(p => p.RunId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<AiAnalysis>().HasIndex(a => new { a.Kind, a.Id });
+
+        modelBuilder.Entity<AiCompetitor>().Property(c => c.Name).HasMaxLength(200);
+        modelBuilder.Entity<AiCompetitor>().Property(c => c.InstagramUsername).HasMaxLength(100);
+        modelBuilder.Entity<AiCompetitor>().Property(c => c.FacebookUrl).HasMaxLength(300);
+        modelBuilder.Entity<AiCompetitor>().Property(c => c.Website).HasMaxLength(300);
+        modelBuilder.Entity<AiCompetitor>().Property(c => c.Notes).HasMaxLength(1000);
+        modelBuilder.Entity<AiCompetitor>().HasIndex(c => c.Name).IsUnique();
+
+        // One scheduled run per kind per day: the claim that keeps two app
+        // instances (blue/green overlap) from both running the morning cycle.
+        modelBuilder.Entity<AiRun>()
+            .HasIndex(r => new { r.Kind, r.Day })
+            .IsUnique()
+            .HasFilter("[IsScheduled] = 1");
+        modelBuilder.Entity<AiRun>().HasIndex(r => new { r.Kind, r.Id });
+        modelBuilder.Entity<AiRun>().Property(r => r.Day).HasColumnType("date");
+        modelBuilder.Entity<AiRun>().Property(r => r.Step).HasMaxLength(40);
+        modelBuilder.Entity<AiRun>().Property(r => r.Error).HasMaxLength(1000);
+        modelBuilder.Entity<AiRun>()
+            .HasOne(r => r.TriggeredBy)
+            .WithMany()
+            .HasForeignKey(r => r.TriggeredById)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<AiRun>()
+            .HasOne(r => r.Analysis)
+            .WithMany()
+            .HasForeignKey(r => r.AnalysisId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<AiTeamSettings>().Property(s => s.Id).ValueGeneratedNever();
+        modelBuilder.Entity<AiTeamSettings>().Property(s => s.MonthlyBudgetUsd).HasPrecision(8, 2);
+        modelBuilder.Entity<AiTeamSettings>().Property(s => s.ChatbotUserName).HasMaxLength(256);
 
         // ---------- Tickets ----------
 

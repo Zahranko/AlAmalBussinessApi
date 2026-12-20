@@ -20,6 +20,10 @@ namespace AlAmalBusiness.Application.Services.Imp.Attendance
     // else the departments on their own token, and a sheet outside that set
     // answers 404, not 403.
     //
+    // Two kinds of sheet, picked when the month is opened (NamesOnly): rows
+    // that are AttendEmp users, or typed employee number + name. Only an
+    // Admin may open a users sheet; a manager's month is always names.
+    //
     // An AttendanceManager may do everything but delete, change the codes,
     // reopen a closed month or edit one — those are Admin's alone. Deletes
     // and reopen are gated on the controller; the closed-month rule lives
@@ -80,6 +84,10 @@ namespace AlAmalBusiness.Application.Services.Imp.Attendance
                 if (!departments.ContainsKey(id) || !CanSee(id, actor))
                     return Failed<OpenAttendanceSheetsResponse>($"Department {id} doesn't exist or isn't one of yours.");
 
+            // Only an Admin may open a sheet of AttendEmp users; a manager's
+            // month is always typed names.
+            var namesOnly = !actor.CanViewAll || (dto.NamesOnly ?? false);
+
             var open = await _sheets.GetOpenDepartmentIdsAsync(dto.Year, dto.Month, ids);
             var toOpen = ids.Where(id => !open.Contains(id)).ToList();
 
@@ -95,23 +103,30 @@ namespace AlAmalBusiness.Application.Services.Imp.Attendance
                     Month = dto.Month,
                     DepartmentId = departmentId,
                     RequiredHours = required,
+                    NamesOnly = namesOnly,
                     CreatedById = actor.UserId,
                     CreatedAt = AppClock.Now
                 };
 
                 // The department's staff carry over from its previous sheet,
                 // so a month starts with its names and only the days to fill.
+                // Into a names sheet everyone comes as typed number + name;
+                // into a users sheet only the rows that were users (a typed
+                // name can't be matched to an account).
                 var roster = await _sheets.GetLatestRosterAsync(departmentId, dto.Year, dto.Month);
                 var order = 0;
                 foreach (var (number, name, userId) in roster)
+                {
+                    if (!namesOnly && userId == null) continue;
                     sheet.Rows.Add(new AttendanceRow
                     {
-                        UserId = userId,
+                        UserId = namesOnly ? null : userId,
                         EmployeeNumber = number,
                         EmployeeName = name,
                         DisplayOrder = ++order,
                         CreatedAt = AppClock.Now
                     });
+                }
 
                 _sheets.Add(sheet);
                 created.Add(sheet);
@@ -221,7 +236,17 @@ namespace AlAmalBusiness.Application.Services.Imp.Attendance
             var codes = (await _codes.GetAllAsync()).ToDictionary(c => c.Id);
 
             var existing = (await _rows.GetForEditAsync(sheetId)).ToDictionary(r => r.Id);
-            var employees = (await _rows.GetEmployeesAsync(sheet.DepartmentId)).ToDictionary(e => e.UserId);
+            var employees = sheet.NamesOnly
+                ? new Dictionary<string, AttendanceEmployeeRow>()
+                : (await _rows.GetEmployeesAsync(sheet.DepartmentId)).ToDictionary(e => e.UserId);
+
+            // A names sheet's employee numbers are its identity, so one number
+            // appears once per sheet — tracked the same way as people.
+            var numbers = sheet.NamesOnly
+                ? existing.Values.Where(r => r.EmployeeNumber.Length > 0)
+                    .GroupBy(r => r.EmployeeNumber, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, AttendanceRow>(StringComparer.OrdinalIgnoreCase);
 
             // Which row each person is right now, updated as the batch
             // applies, so two rows of one save can't end up the same person.
@@ -241,7 +266,8 @@ namespace AlAmalBusiness.Application.Services.Imp.Attendance
                     continue;
                 }
 
-                var error = Check(dto, row, days, codes, employees, people, out var userId, out var number, out var name, out var cells);
+                var error = Check(dto, row, sheet.NamesOnly, days, codes, employees, people, numbers,
+                    out var userId, out var number, out var name, out var cells);
                 if (error != null)
                 {
                     result.Error = error;
@@ -270,6 +296,12 @@ namespace AlAmalBusiness.Application.Services.Imp.Attendance
                 row.EmployeeNumber = number;
                 row.EmployeeName = name;
                 if (userId != null) people[userId] = row;
+                if (sheet.NamesOnly)
+                {
+                    foreach (var key in numbers.Where(n => n.Value == row).Select(n => n.Key).ToList())
+                        numbers.Remove(key);
+                    if (number.Length > 0) numbers[number] = row;
+                }
                 ApplyCells(row, cells);
 
                 results.Add((result, row));
@@ -311,6 +343,7 @@ namespace AlAmalBusiness.Application.Services.Imp.Attendance
         {
             var sheet = await _sheets.GetByIdAsync(sheetId);
             if (sheet == null || !CanSee(sheet.DepartmentId, actor)) return null;
+            if (sheet.NamesOnly) return new();
 
             var onSheet = (await _rows.GetGridAsync(sheetId)).Select(r => r.UserId).Where(id => id != null).ToHashSet();
             return (await _rows.GetEmployeesAsync(sheet.DepartmentId)).Select(e => new AttendanceEmployeeResponse
@@ -356,10 +389,12 @@ namespace AlAmalBusiness.Application.Services.Imp.Attendance
         private static string? Check(
             SaveAttendanceRowDTO dto,
             AttendanceRow? row,
+            bool namesOnly,
             int days,
             Dictionary<int, AttendanceCode> codes,
             Dictionary<string, AttendanceEmployeeRow> employees,
             Dictionary<string, AttendanceRow> people,
+            Dictionary<string, AttendanceRow> numbers,
             out string? userId,
             out string number,
             out string name,
@@ -370,7 +405,22 @@ namespace AlAmalBusiness.Application.Services.Imp.Attendance
             name = row?.EmployeeName ?? "";
             cells = new Dictionary<int, int>();
 
-            if (userId == null)
+            if (namesOnly)
+            {
+                // Typed number + name, never a user. A field left out keeps
+                // the row's value; a blank number clears it.
+                if (Clean(dto.UserId) != null)
+                    return "This sheet takes typed names and numbers, not users.";
+                userId = null;
+                number = dto.EmployeeNumber?.Trim() ?? row?.EmployeeNumber ?? "";
+                name = Clean(dto.EmployeeName) ?? (dto.EmployeeName == null ? row?.EmployeeName : null) ?? "";
+                if (name.Length == 0) return "Employee name is required.";
+                if (name.Length > 200) return "Employee name is longer than 200 characters.";
+                if (number.Length > 20) return "Employee number is longer than 20 characters.";
+                if (number.Length > 0 && numbers.TryGetValue(number, out var owner) && owner != row)
+                    return $"Employee number {number} is already on this sheet ({owner.EmployeeName}).";
+            }
+            else if (userId == null)
             {
                 // Only an old typed row may stay without a user.
                 if (row == null) return "Pick the employee from the department's employees.";
@@ -476,6 +526,7 @@ namespace AlAmalBusiness.Application.Services.Imp.Attendance
             DepartmentName = s.DepartmentName,
             DaysInMonth = DateTime.DaysInMonth(s.Year, s.Month),
             RequiredHours = s.RequiredHours,
+            NamesOnly = s.NamesOnly,
             EmployeeCount = s.EmployeeCount,
             CreatedByName = s.CreatedByName,
             CreatedAt = s.CreatedAt,

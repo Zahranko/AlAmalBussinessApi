@@ -108,6 +108,7 @@ builder.Services.AddScoped<IAttendanceRowRepo, AttendanceRowRepo>();
 builder.Services.AddScoped<ICarCheckRepo, CarCheckRepo>();
 builder.Services.AddScoped<ICarTripRepo, CarTripRepo>();
 builder.Services.AddScoped<IFuelRefillRepo, FuelRefillRepo>();
+builder.Services.AddScoped<AlAmalBusiness.Domain.IRepositories.AiTeam.IAiTeamRepo, AlAmalBusiness.Infrastructure.Repository.Imp.AiTeam.AiTeamRepo>();
 builder.Services.AddScoped<AlAmalBusiness.Domain.IRepositories.Profile.IProfileRepo, AlAmalBusiness.Infrastructure.Repository.Imp.Profile.ProfileRepo>();
 // Services (Application)
 builder.Services.AddScoped<IUserServices, UserServices>();
@@ -141,6 +142,20 @@ builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 builder.Services.AddScoped<ICarCheckService, CarCheckService>();
 builder.Services.AddScoped<ICarTripService, CarTripService>();
 builder.Services.AddScoped<IFuelService, FuelService>();
+builder.Services.AddScoped<AlAmalBusiness.Application.Services.Interface.AiTeam.IAiTeamService, AlAmalBusiness.Application.Services.Imp.AiTeam.AiTeamService>();
+// The AI team's models (Claude). Blank Anthropic:ApiKey = the team is off.
+builder.Services.AddSingleton<AlAmalBusiness.Application.Services.Interface.AiTeam.IAiModelClient, AlAmalBusiness.Api.AiTeam.AnthropicModelClient>();
+// Facebook / Instagram reads for the AI team (Meta section; blank AccessToken = off).
+builder.Services.AddHttpClient<AlAmalBusiness.Application.Services.Interface.AiTeam.IMetaClient, AlAmalBusiness.Api.AiTeam.MetaGraphClient>(http =>
+{
+    var version = builder.Configuration["Meta:GraphVersion"]?.Trim();
+    http.BaseAddress = new Uri($"https://graph.facebook.com/{(string.IsNullOrEmpty(version) ? "v23.0" : version)}/");
+    http.Timeout = TimeSpan.FromSeconds(30);
+});
+// The AI team's background runs (the morning cycle, campaign analysis): one
+// queue, one worker that also starts the morning cycle — see AiTeamWorker.
+builder.Services.AddSingleton<AlAmalBusiness.Application.Services.Interface.AiTeam.IAiRunQueue, AlAmalBusiness.Api.AiTeam.AiRunQueue>();
+builder.Services.AddHostedService<AlAmalBusiness.Api.AiTeam.AiTeamWorker>();
 builder.Services.AddScoped<AlAmalBusiness.Application.Services.Interface.Profile.IProfileService, AlAmalBusiness.Application.Services.Imp.Profile.ProfileService>();
 // The register's WhatsApp follow-up reminders, through the hospital's own
 // WhatsApp platform (WhatsApp section; blank ApiKey = off) — see the scheduler.

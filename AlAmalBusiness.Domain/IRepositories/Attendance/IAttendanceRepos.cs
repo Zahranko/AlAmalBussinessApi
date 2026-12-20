@@ -1,4 +1,4 @@
-﻿using AlAmalBusiness.Domain.Models.Attendance;
+using AlAmalBusiness.Domain.Models.Attendance;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -83,6 +83,7 @@ namespace AlAmalBusiness.Domain.IRepositories.Attendance
         public int DepartmentId { get; set; }
         public string? DepartmentName { get; set; }
         public decimal RequiredHours { get; set; }
+        public bool NamesOnly { get; set; }
         public int EmployeeCount { get; set; }
         public string? CreatedByName { get; set; }
         public DateTime CreatedAt { get; set; }

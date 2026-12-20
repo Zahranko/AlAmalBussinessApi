@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 
@@ -38,6 +38,12 @@ namespace AlAmalBusiness.Application.DTOs.Attendance
         // Defaults to 208.
         [Range(1, 744)]
         public decimal? RequiredHours { get; set; }
+
+        // True: the rows are typed employee numbers + names. False: the rows
+        // are the department's AttendEmp users — an Admin's choice alone; an
+        // AttendanceManager's sheets are always names, whatever is sent.
+        // Missing = names for a manager, users for an Admin.
+        public bool? NamesOnly { get; set; }
     }
 
     public class OpenAttendanceSheetsResponse
@@ -65,6 +71,8 @@ namespace AlAmalBusiness.Application.DTOs.Attendance
         public string? DepartmentName { get; set; }
         public int DaysInMonth { get; set; }
         public decimal RequiredHours { get; set; }
+        // Rows are typed number + name (no user dropdown, no employees list).
+        public bool NamesOnly { get; set; }
         public int EmployeeCount { get; set; }
         public string? CreatedByName { get; set; }
         public DateTime CreatedAt { get; set; }
@@ -116,8 +124,9 @@ namespace AlAmalBusiness.Application.DTOs.Attendance
         public int? Id { get; set; }
         public string? ClientKey { get; set; }
         // The employee: a user holding AttendEmp in the sheet's department.
-        // Required for a new row; number and name come from the user, so the
-        // two fields below are only read for an old typed row with no user.
+        // Required for a new row of a users sheet; number and name come from
+        // the user, so the two fields below are only read for a names sheet
+        // (where UserId must be empty) or an old typed row with no user.
         public string? UserId { get; set; }
         public string? EmployeeNumber { get; set; }
         public string? EmployeeName { get; set; }

@@ -1,4 +1,4 @@
-﻿using AlAmalBusiness.DbContext.Infrastructure;
+using AlAmalBusiness.DbContext.Infrastructure;
 using AlAmalBusiness.Domain.Constants;
 using AlAmalBusiness.Domain.IRepositories.Attendance;
 using AlAmalBusiness.Domain.Models.Attendance;
@@ -54,6 +54,7 @@ namespace AlAmalBusiness.Infrastructure.Repository.Imp.Attendance
                 DepartmentId = s.DepartmentId,
                 DepartmentName = s.Department!.Name,
                 RequiredHours = s.RequiredHours,
+                NamesOnly = s.NamesOnly,
                 EmployeeCount = s.Rows.Count(),
                 CreatedByName = s.CreatedBy!.UserName,
                 CreatedAt = s.CreatedAt,

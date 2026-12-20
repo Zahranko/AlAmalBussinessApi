@@ -24,6 +24,12 @@ namespace AlAmalBusiness.Domain.Models.Attendance
         // The month's target. Each row's shortage is its total minus this.
         public decimal RequiredHours { get; set; } = 208;
 
+        // A names sheet's rows are a typed employee number + name, never a
+        // user; otherwise every row is an AttendEmp user of the department.
+        // Chosen when the month is opened and fixed after: only an Admin may
+        // open a users sheet, an AttendanceManager's are always names.
+        public bool NamesOnly { get; set; }
+
         public string? CreatedById { get; set; }
         public User? CreatedBy { get; set; }
 

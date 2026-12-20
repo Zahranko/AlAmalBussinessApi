@@ -1,0 +1,118 @@
+using AlAmalBusiness.Application.DTOs.AiTeam;
+using AlAmalBusiness.Application.Services.Interface.AiTeam;
+using AlAmalBusiness.Domain.Constants;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Security.Claims;
+
+namespace AlAmalBusiness.Api.Area.AiTeam.Controllers
+{
+    // The AI social-media team (added 2026-12-15). Admin only: the owner is
+    // the one who approves posts, and every action that calls a model spends
+    // the shared monthly budget.
+    //
+    // Answers: the object on success, { message } with 400 for a broken rule
+    // or a model failure, 404 for an unknown post, 503 when no API key is set.
+    [ApiController]
+    [Route("api/[controller]")]
+    [EnableRateLimiting("PerUserLimit")]
+    [Authorize(Roles = nameof(AppRoles.Admin))]
+    public class AiTeamController : ControllerBase
+    {
+        private readonly IAiTeamService _team;
+
+        public AiTeamController(IAiTeamService team)
+        {
+            _team = team;
+        }
+
+        private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+
+        // Members, budget, the chatbot's lead counts, post counts, the latest
+        // analysis and the last calls.
+        [HttpGet("overview")]
+        public async Task<ActionResult<AiTeamOverviewResponse>> Overview() => Ok(await _team.GetOverviewAsync());
+
+        [HttpGet("settings")]
+        public async Task<ActionResult<AiTeamSettingsDTO>> GetSettings() => Ok(await _team.GetSettingsAsync());
+
+        [HttpPut("settings")]
+        public async Task<IActionResult> SaveSettings(AiTeamSettingsDTO dto) => Answer(await _team.SaveSettingsAsync(dto));
+
+        [HttpGet("posts")]
+        public async Task<ActionResult<List<AiPostListItem>>> ListPosts([FromQuery] AiPostStatus? status) =>
+            Ok(await _team.ListPostsAsync(status));
+
+        [HttpGet("posts/{id:int}")]
+        public async Task<IActionResult> GetPost(int id)
+        {
+            var post = await _team.GetPostAsync(id);
+            return post == null ? NotFound() : Ok(post);
+        }
+
+        // The calls below wait on the model (a few seconds each). They are
+        // not cancelled when the browser goes away: the call is paid for
+        // either way, so its result is kept.
+
+        [HttpPost("posts")]
+        public async Task<IActionResult> NewIdea(AiNewIdeaDTO dto) => Answer(await _team.NewIdeaAsync(dto, UserId));
+
+        [HttpPost("posts/{id:int}/manager-review")]
+        public async Task<IActionResult> ManagerReview(int id) => Answer(await _team.ManagerReviewAsync(id));
+
+        [HttpPost("posts/{id:int}/revise")]
+        public async Task<IActionResult> Revise(int id) => Answer(await _team.ReviseAsync(id));
+
+        [HttpPost("posts/{id:int}/decision")]
+        public async Task<IActionResult> Decide(int id, AiOwnerDecisionDTO dto) => Answer(await _team.OwnerDecisionAsync(id, dto, UserId));
+
+        [HttpPost("posts/{id:int}/produce")]
+        public async Task<IActionResult> Produce(int id) => Answer(await _team.ProduceAsync(id));
+
+        [HttpPost("analysis")]
+        public async Task<IActionResult> RunAnalysis() => Answer(await _team.RunAnalysisAsync(UserId));
+
+        // ---------- competitors and the morning cycle ----------
+
+        // The competitors, the last two weeks of morning runs and the newest one in full.
+        [HttpGet("daily")]
+        public async Task<ActionResult<AiDailyOverview>> Daily() => Ok(await _team.GetDailyOverviewAsync());
+
+        [HttpPost("competitors")]
+        public async Task<IActionResult> AddCompetitor(AiCompetitorDTO dto) => Answer(await _team.SaveCompetitorAsync(null, dto));
+
+        [HttpPut("competitors/{id:int}")]
+        public async Task<IActionResult> UpdateCompetitor(int id, AiCompetitorDTO dto) => Answer(await _team.SaveCompetitorAsync(id, dto));
+
+        // ---------- ad campaigns ----------
+
+        // The ad account's campaigns, live from Meta (cached 10 minutes;
+        // refresh=true reads again), and Reem's latest verdicts.
+        [HttpGet("campaigns")]
+        public async Task<ActionResult<AiCampaignsOverview>> Campaigns([FromQuery] bool refresh = false) =>
+            Ok(await _team.GetCampaignsOverviewAsync(refresh));
+
+        // ---------- background runs ----------
+
+        // Queues a run (Daily or Campaigns) and answers at once; the console
+        // polls GET runs/{id} until it is Done, Failed or Skipped.
+        [HttpPost("runs")]
+        public async Task<IActionResult> StartRun(AiStartRunDTO dto) => Answer(await _team.StartRunAsync(dto.Kind, UserId));
+
+        [HttpGet("runs/{id:int}")]
+        public async Task<IActionResult> GetRun(int id)
+        {
+            var run = await _team.GetRunAsync(id);
+            return run == null ? NotFound() : Ok(run);
+        }
+
+        private IActionResult Answer<T>(AiTeamResult<T> result)
+        {
+            if (result.NotFound) return NotFound();
+            if (result.NotConfigured) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = result.Error });
+            if (!result.Success) return BadRequest(new { message = result.Error });
+            return Ok(result.Item);
+        }
+    }
+}

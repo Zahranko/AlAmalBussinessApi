@@ -1,0 +1,66 @@
+using AlAmalBusiness.Domain.Constants;
+using System;
+
+namespace AlAmalBusiness.Domain.Models.AiTeam
+{
+    // One report from the analyst: CRM leads, the competitor scan or the ad
+    // campaigns (Kind).
+    public class AiAnalysis
+    {
+        public int Id { get; set; }
+        public AiAnalysisKind Kind { get; set; }
+        public DateTime PeriodFrom { get; set; }
+        public DateTime PeriodTo { get; set; }
+        // Arabic, markdown-ish plain text.
+        public string Report { get; set; } = string.Empty;
+        // Campaigns: the numbers Reem read and her verdict per campaign (JSON).
+        public string? DataJson { get; set; }
+        // Null when the morning cycle wrote it.
+        public string? CreatedById { get; set; }
+        public User? CreatedBy { get; set; }
+        public DateTime CreatedAt { get; set; } = AppClock.Now;
+    }
+
+    // One model call: who made it, on which model, the tokens and what it
+    // cost. The monthly budget is the sum of CostUsd since the 1st.
+    public class AiUsage
+    {
+        public int Id { get; set; }
+        public AiMember Member { get; set; }
+        public string Model { get; set; } = string.Empty;
+        // A short code for what was done: idea, review, revise, caption, design, analysis.
+        public string Task { get; set; } = string.Empty;
+        public int? PostId { get; set; }
+        public long InputTokens { get; set; }
+        public long OutputTokens { get; set; }
+        public long CacheReadTokens { get; set; }
+        public long CacheWriteTokens { get; set; }
+        // Web searches the call made (billed per search, included in CostUsd).
+        public int WebSearches { get; set; }
+        public decimal CostUsd { get; set; }
+        public bool Failed { get; set; }
+        public DateTime CreatedAt { get; set; } = AppClock.Now;
+    }
+
+    // The team's settings: a single row, Id = 1.
+    public class AiTeamSettings
+    {
+        public int Id { get; set; }
+        // What every member is told about the hospital: services, tone, what
+        // never to say. Edited by an Admin on the AI team page.
+        public string ClinicBrief { get; set; } = string.Empty;
+        // The whole team's monthly cap. At 80% the Sonnet members drop to
+        // Haiku; at 100% nobody runs until next month.
+        public decimal MonthlyBudgetUsd { get; set; } = 5m;
+        // The CRM user the WhatsApp chatbot files its leads as; the
+        // receptionist's card counts that user's leads.
+        public string ChatbotUserName { get; set; } = "ai-chatbot";
+        // The morning cycle: on/off, the Jordan hour it starts after, how many
+        // ideas Salma proposes, and how many web searches she may make.
+        public bool DailyEnabled { get; set; } = true;
+        public int DailyHour { get; set; } = 9;
+        public int DailyIdeas { get; set; } = 2;
+        public int DailyWebSearches { get; set; } = 3;
+        public DateTime UpdatedAt { get; set; } = AppClock.Now;
+    }
+}
