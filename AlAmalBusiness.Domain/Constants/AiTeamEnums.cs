@@ -104,4 +104,14 @@ namespace AlAmalBusiness.Domain.Constants
         // Nothing to do (no competitors, the morning cycle switched off...).
         Skipped = 4,
     }
+
+    // Where a post template came from (int, append only).
+    public enum AiTemplateSource
+    {
+        Uploaded = 0,
+        // جود designed it from the owner's description.
+        Generated = 1,
+        // جود's improved copy of another template (ParentId).
+        Enhanced = 2,
+    }
 }

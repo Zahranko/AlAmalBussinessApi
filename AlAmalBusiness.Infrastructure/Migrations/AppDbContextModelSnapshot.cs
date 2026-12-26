@@ -209,6 +209,9 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.Property<int?>("TemplateId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -226,6 +229,8 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.HasIndex("RequestedById");
 
                     b.HasIndex("RunId");
+
+                    b.HasIndex("TemplateId");
 
                     b.HasIndex("Status", "ScheduledFor");
 
@@ -414,6 +419,70 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("AiTeamSettings");
+                });
+
+            modelBuilder.Entity("AlAmalBusiness.Domain.Models.AiTeam.AiTemplate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<byte[]>("Bytes")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<bool>("HasLogo")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("Key")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("ParentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Prompt")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("AiTemplates");
                 });
 
             modelBuilder.Entity("AlAmalBusiness.Domain.Models.AiTeam.AiUsage", b =>
@@ -2670,9 +2739,16 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                         .HasForeignKey("RunId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("AlAmalBusiness.Domain.Models.AiTeam.AiTemplate", "Template")
+                        .WithMany()
+                        .HasForeignKey("TemplateId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("RequestedBy");
 
                     b.Navigation("Run");
+
+                    b.Navigation("Template");
                 });
 
             modelBuilder.Entity("AlAmalBusiness.Domain.Models.AiTeam.AiPostEvent", b =>
@@ -2719,6 +2795,16 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.Navigation("Analysis");
 
                     b.Navigation("TriggeredBy");
+                });
+
+            modelBuilder.Entity("AlAmalBusiness.Domain.Models.AiTeam.AiTemplate", b =>
+                {
+                    b.HasOne("AlAmalBusiness.Domain.Models.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CreatedBy");
                 });
 
             modelBuilder.Entity("AlAmalBusiness.Domain.Models.Appointments.AppointmentHistory", b =>

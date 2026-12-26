@@ -28,7 +28,7 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         // ---------- the image and publishing ----------
 
         // جود makes (or remakes) a Ready post's image.
-        Task<AiTeamResult<AiPostResponse>> MakeImageAsync(int id, string? note = null, string? userId = null);
+        Task<AiTeamResult<AiPostResponse>> MakeImageAsync(int id, string? note = null, string? userId = null, int? templateId = null);
         // The owner sends a Ready post: now (سلمى posts it during the request)
         // or at a time (Scheduled; the worker posts it).
         Task<AiTeamResult<AiPostResponse>> PublishAsync(int id, AiPublishDTO dto, string userId);
@@ -38,6 +38,15 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         Task<int> PublishDueAsync();
         // The public image endpoint Meta downloads from.
         Task<(byte[] Bytes, string ContentType)?> GetImageAsync(Guid key);
+
+        // Post templates (AiTeamService.Templates.cs).
+        Task<List<AiTemplateResponse>> GetTemplatesAsync();
+        Task<(byte[] Bytes, string ContentType)?> GetTemplateImageAsync(int id);
+        Task<AiTeamResult<AiTemplateResponse>> UploadTemplateAsync(AiTemplateUploadDTO dto, string userId);
+        Task<AiTeamResult<AiTemplateResponse>> CreateTemplateAsync(AiTemplateCreateDTO dto, string userId);
+        Task<AiTeamResult<AiTemplateResponse>> EnhanceTemplateAsync(int id, AiTemplateEnhanceDTO dto, string userId);
+        Task<AiTeamResult<AiTemplateResponse>> UpdateTemplateAsync(int id, AiTemplateUpdateDTO dto);
+        Task<AiTeamResult<bool>> DeleteTemplateAsync(int id);
 
         // ريم reads the last 30 days of CRM leads.
         Task<AiTeamResult<AiAnalysisResponse>> RunAnalysisAsync(string userId);

@@ -44,6 +44,9 @@ namespace AlAmalBusiness.Domain.Models.AiTeam
         // The post image جود made (AiPostImage.Key): public, unguessable,
         // because Meta downloads it from that link when publishing.
         public Guid? ImageKey { get; set; }
+        // The template جود's picture follows; null = none.
+        public int? TemplateId { get; set; }
+        public AiTemplate? Template { get; set; }
 
         // Where it goes: Instagram | Facebook | Both (the owner's pick).
         public string? PublishTo { get; set; }
@@ -84,6 +87,33 @@ namespace AlAmalBusiness.Domain.Models.AiTeam
         public byte[] Bytes { get; set; } = Array.Empty<byte>();
         // What the image model was asked for.
         public string Prompt { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; } = AppClock.Now;
+    }
+
+    // A post template: a finished-post design (frame, colours, layout) that
+    // جود's pictures follow, sent to the image model as a reference. Uploaded
+    // by the owner, or designed / improved by جود. 1080x1350 JPEG.
+    public class AiTemplate
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        // How to use it, for جود: "the photo goes in the circle", "keep the
+        // phone number", "write the headline in the top band"...
+        public string? Notes { get; set; }
+        public Guid Key { get; set; } = Guid.NewGuid();
+        public string ContentType { get; set; } = "image/jpeg";
+        public byte[] Bytes { get; set; } = Array.Empty<byte>();
+        // The design already shows the logo: no second one is added.
+        public bool HasLogo { get; set; }
+        // Used when a post is finished without one being picked. At most one.
+        public bool IsDefault { get; set; }
+        public bool IsActive { get; set; } = true;
+        public AiTemplateSource Source { get; set; }
+        public int? ParentId { get; set; }
+        // What جود was asked for (generated / enhanced ones).
+        public string? Prompt { get; set; }
+        public string? CreatedById { get; set; }
+        public User? CreatedBy { get; set; }
         public DateTime CreatedAt { get; set; } = AppClock.Now;
     }
 

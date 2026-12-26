@@ -74,7 +74,38 @@ namespace AlAmalBusiness.Api.Area.AiTeam.Controllers
         // Optional body { note }: what the owner wants changed.
         [HttpPost("posts/{id:int}/image")]
         public async Task<IActionResult> MakeImage(int id, [FromBody] AiImageRequestDTO? dto) =>
-            Answer(await _team.MakeImageAsync(id, dto?.Note, UserId));
+            Answer(await _team.MakeImageAsync(id, dto?.Note, UserId, dto?.TemplateId));
+
+        // ---------- post templates ----------
+
+        [HttpGet("templates")]
+        public async Task<ActionResult<List<AiTemplateResponse>>> Templates() => Ok(await _team.GetTemplatesAsync());
+
+        // The template's picture (Admin only, through the console's proxy).
+        [HttpGet("templates/{id:int}/image")]
+        public async Task<IActionResult> TemplateImage(int id)
+        {
+            var image = await _team.GetTemplateImageAsync(id);
+            return image == null ? NotFound() : File(image.Value.Bytes, image.Value.ContentType);
+        }
+
+        // { name, notes?, imageBase64, hasLogo, isDefault }: the owner's design.
+        [HttpPost("templates")]
+        public async Task<IActionResult> UploadTemplate(AiTemplateUploadDTO dto) => Answer(await _team.UploadTemplateAsync(dto, UserId));
+
+        // { name, brief, isDefault }: جود designs one (Gemini, ~20-40 s).
+        [HttpPost("templates/create")]
+        public async Task<IActionResult> CreateTemplate(AiTemplateCreateDTO dto) => Answer(await _team.CreateTemplateAsync(dto, UserId));
+
+        // { note }: جود's improved copy, saved as a new template.
+        [HttpPost("templates/{id:int}/enhance")]
+        public async Task<IActionResult> EnhanceTemplate(int id, AiTemplateEnhanceDTO dto) => Answer(await _team.EnhanceTemplateAsync(id, dto, UserId));
+
+        [HttpPut("templates/{id:int}")]
+        public async Task<IActionResult> UpdateTemplate(int id, AiTemplateUpdateDTO dto) => Answer(await _team.UpdateTemplateAsync(id, dto));
+
+        [HttpDelete("templates/{id:int}")]
+        public async Task<IActionResult> DeleteTemplate(int id) => Answer(await _team.DeleteTemplateAsync(id));
 
         // { target: Instagram|Facebook|Both, publishAt?: Jordan time }. No time
         // (or a past one) posts it now, during this request (~10-30 s).

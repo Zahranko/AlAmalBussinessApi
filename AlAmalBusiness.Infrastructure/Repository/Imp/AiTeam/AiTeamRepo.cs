@@ -189,6 +189,49 @@ namespace AlAmalBusiness.Infrastructure.Repository.Imp.AiTeam
         public Task<AiPostImage?> GetPostImageAsync(Guid key) =>
             _context.AiPostImages.AsNoTracking().FirstOrDefaultAsync(i => i.Key == key);
 
+        public Task<List<AiTemplateRow>> GetTemplatesAsync() =>
+            _context.AiTemplates.AsNoTracking()
+                .OrderByDescending(t => t.IsDefault).ThenByDescending(t => t.IsActive).ThenByDescending(t => t.Id)
+                .Select(t => new AiTemplateRow
+                {
+                    Id = t.Id,
+                    Name = t.Name,
+                    Notes = t.Notes,
+                    Key = t.Key,
+                    HasLogo = t.HasLogo,
+                    IsDefault = t.IsDefault,
+                    IsActive = t.IsActive,
+                    Source = t.Source,
+                    ParentId = t.ParentId,
+                    CreatedByName = t.CreatedBy == null ? null : (t.CreatedBy.FullName != "" ? t.CreatedBy.FullName : t.CreatedBy.UserName),
+                    CreatedAt = t.CreatedAt,
+                    PostCount = _context.AiPosts.Count(p => p.TemplateId == t.Id),
+                })
+                .ToListAsync();
+
+        public Task<AiTemplate?> GetTemplateAsync(int id) =>
+            _context.AiTemplates.FirstOrDefaultAsync(t => t.Id == id);
+
+        public Task<AiTemplate?> GetDefaultTemplateAsync() =>
+            _context.AiTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.IsDefault && t.IsActive);
+
+        public async Task AddTemplateAsync(AiTemplate template)
+        {
+            _context.AiTemplates.Add(template);
+            await _context.SaveChangesAsync();
+            if (template.IsDefault) await ClearDefaultTemplateAsync(template.Id);
+        }
+
+        public Task ClearDefaultTemplateAsync(int exceptId) =>
+            _context.AiTemplates.Where(t => t.IsDefault && t.Id != exceptId)
+                .ExecuteUpdateAsync(u => u.SetProperty(t => t.IsDefault, false));
+
+        public async Task DeleteTemplateAsync(AiTemplate template)
+        {
+            _context.AiTemplates.Remove(template);
+            await _context.SaveChangesAsync();
+        }
+
         public Task<int> FailStaleRunsAsync(DateTime createdBefore) =>
             _context.AiRuns
                 .Where(r => (r.Status == AiRunStatus.Queued || r.Status == AiRunStatus.Running) && r.CreatedAt < createdBefore)

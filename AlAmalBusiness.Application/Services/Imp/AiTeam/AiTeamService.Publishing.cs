@@ -1,4 +1,5 @@
 using AlAmalBusiness.Application.DTOs.AiTeam;
+using AlAmalBusiness.Application.Services.Interface.AiTeam;
 using AlAmalBusiness.Domain.Constants;
 using AlAmalBusiness.Domain.Models.AiTeam;
 using System;
@@ -30,7 +31,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         private const int HashtagMax = 30;
         private static readonly TimeSpan ScheduleAhead = TimeSpan.FromDays(60);
 
-        public async Task<AiTeamResult<AiPostResponse>> MakeImageAsync(int id, string? note = null, string? userId = null)
+        public async Task<AiTeamResult<AiPostResponse>> MakeImageAsync(int id, string? note = null, string? userId = null, int? templateId = null)
         {
             note = string.IsNullOrWhiteSpace(note) ? null : Clip(note.Trim(), 1000);
             if (!_images.IsEnabled)
@@ -43,6 +44,25 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             if (await _repo.SpentSinceAsync(MonthStart) >= settings.MonthlyBudgetUsd)
                 return AiTeamResult<AiPostResponse>.Fail($"This month's AI budget ({settings.MonthlyBudgetUsd:0.00} USD) is used up.");
 
+            // Which template: as asked (0 = none), else the post's own, and a
+            // post's first picture without one gets the default template.
+            AiTemplate? template = null;
+            if (templateId > 0)
+            {
+                template = await _repo.GetTemplateAsync(templateId.Value);
+                if (template == null || !template.IsActive) return AiTeamResult<AiPostResponse>.Fail("That template isn't available any more.");
+            }
+            else if (templateId == null && post.TemplateId != null)
+            {
+                template = await _repo.GetTemplateAsync(post.TemplateId.Value);
+            }
+            else if (templateId == null && post.ImageKey == null)
+            {
+                var d = await _repo.GetDefaultTemplateAsync();
+                if (d != null) template = await _repo.GetTemplateAsync(d.Id);
+            }
+            post.TemplateId = template?.Id;
+
             // The owner's note goes into the thread first, so it stays even if
             // the picture then fails; the prompt carries her last few notes, so
             // a fix asked for earlier isn't undone by the next one.
@@ -54,8 +74,10 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 .TakeLast(4)
                 .ToList() ?? [];
 
-            var prompt = ImagePrompt(post, notes);
-            var result = await _images.GenerateAsync(prompt);
+            var prompt = ImagePrompt(post, notes, template);
+            var result = template == null
+                ? await _images.GenerateAsync(prompt)
+                : await _images.GenerateAsync(prompt, [new AiImageInput { Bytes = template.Bytes, ContentType = template.ContentType }], addLogo: !template.HasLogo);
             await _repo.AddUsageAsync(new AiUsage
             {
                 Member = AiMember.Designer,
@@ -233,7 +255,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         // What the image model is asked for: the designer's picture idea, her
         // palette, and the hospital's hard rules. No text in the picture: image
         // models write Arabic badly, and the caption carries the words.
-        private static string ImagePrompt(AiPost post, IReadOnlyList<string> ownerNotes)
+        private static string ImagePrompt(AiPost post, IReadOnlyList<string> ownerNotes, AiTemplate? template)
         {
             AiDesignBrief? d = null;
             if (!string.IsNullOrEmpty(post.DesignJson))
@@ -249,16 +271,28 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 "fresh" => "fresh light green, mint and white tones",
                 _ => "soft hospital blues (#1f5f9e) with white and light grey",
             };
+            // With a template the template comes first: the scene goes into its
+            // photo area, and its own logo and text stay as they are.
+            var withTemplate = template == null ? "" :
+                $"The attached image is the hospital's post template (\"{template.Name}\"). Make the finished post IN THIS TEMPLATE: " +
+                "keep its layout, frame, shapes, colours" + (template.HasLogo ? " and the logo exactly where and as they are" : "") +
+                "; replace only its photo / placeholder area with the scene below, matching the light and colours to the template. " +
+                "Keep any text already in the template exactly as written; add no new text.\n" +
+                (string.IsNullOrWhiteSpace(template.Notes) ? "" : $"How to use this template (follow it; it may be in Arabic): {template.Notes}\n");
+            var corner = template?.HasLogo == true ? "" : "Keep the bottom-left corner calm and uncluttered (a logo goes there). ";
             return
+                withTemplate +
                 "A high-quality, realistic photograph for a social media post by Al Amal Hospital, " +
                 "a women's and maternity hospital in Amman, Jordan.\n" +
                 $"Scene: {idea}\n" +
                 $"Topic of the post: {post.Title} ({post.Procedure}).\n" +
                 $"Colours and mood: {palette}; natural soft light, warm, caring, professional, clean composition.\n" +
-                "Rules: absolutely no text, letters, numbers, signs, logos or watermarks anywhere in the image. " +
+                (template == null
+                    ? "Rules: absolutely no text, letters, numbers, signs, logos or watermarks anywhere in the image. "
+                    : "Rules: no new text, letters, numbers, signs, logos or watermarks beyond what the template already has. ") +
                 "People, if any, are dressed modestly and appropriately for Jordan; no recognisable patient faces " +
                 "(show hands, silhouettes, backs or soft focus instead); nothing graphic, no needles in skin, no blood, no nudity. " +
-                "Keep the bottom-left corner calm and uncluttered (a logo goes there). Vertical 4:5 composition." +
+                corner + "Vertical 4:5 composition." +
                 // The owner's corrections (often Arabic) outrank the scene above,
                 // never the rules.
                 (ownerNotes.Count == 0 ? "" :

@@ -66,6 +66,7 @@ public class AppDbContext : IdentityDbContext<User>
       public DbSet<AiPost> AiPosts { get; set; }
       public DbSet<AiPostEvent> AiPostEvents { get; set; }
       public DbSet<AiPostImage> AiPostImages { get; set; }
+      public DbSet<AiTemplate> AiTemplates { get; set; }
       public DbSet<AiAnalysis> AiAnalyses { get; set; }
       public DbSet<AiUsage> AiUsages { get; set; }
       public DbSet<AiTeamSettings> AiTeamSettings { get; set; }
@@ -716,6 +717,22 @@ public class AppDbContext : IdentityDbContext<User>
         modelBuilder.Entity<AiPost>().Property(p => p.FacebookPostId).HasMaxLength(100);
         modelBuilder.Entity<AiPost>().Property(p => p.FacebookPermalink).HasMaxLength(500);
         modelBuilder.Entity<AiPost>().Property(p => p.PublishError).HasMaxLength(1000);
+        modelBuilder.Entity<AiPost>()
+            .HasOne(p => p.Template)
+            .WithMany()
+            .HasForeignKey(p => p.TemplateId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<AiTemplate>().Property(t => t.Name).HasMaxLength(100);
+        modelBuilder.Entity<AiTemplate>().Property(t => t.Notes).HasMaxLength(1000);
+        modelBuilder.Entity<AiTemplate>().Property(t => t.ContentType).HasMaxLength(50);
+        modelBuilder.Entity<AiTemplate>().Property(t => t.Prompt).HasMaxLength(4000);
+        modelBuilder.Entity<AiTemplate>().HasIndex(t => t.Key).IsUnique();
+        modelBuilder.Entity<AiTemplate>()
+            .HasOne(t => t.CreatedBy)
+            .WithMany()
+            .HasForeignKey(t => t.CreatedById)
+            .OnDelete(DeleteBehavior.SetNull);
 
         modelBuilder.Entity<AiPostImage>()
             .HasOne(i => i.Post)

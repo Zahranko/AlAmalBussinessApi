@@ -44,14 +44,33 @@ namespace AlAmalBusiness.Api.AiTeam
 
         public string PublicUrl(Guid key) => $"{_publicBase}/api/public/ai-images/{key:N}.jpg";
 
-        public async Task<AiImageResult> GenerateAsync(string prompt, CancellationToken ct = default)
+        public AiImageInput Logo => new() { Bytes = LogoBytes.Value, ContentType = "image/png" };
+
+        public AiImageResult Prepare(byte[] upload)
+        {
+            try
+            {
+                return new AiImageResult { Success = true, Bytes = Compose(upload, addLogo: false), ContentType = "image/jpeg" };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Uploaded template unreadable");
+                return new AiImageResult { Error = "That file isn't a picture the server can read. Use a JPG or PNG." };
+            }
+        }
+
+        public async Task<AiImageResult> GenerateAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, bool addLogo = true, CancellationToken ct = default)
         {
             var fail = (string error) => new AiImageResult { Error = error, Model = _model };
             if (_key == null) return fail("No Gemini API key is set.");
 
+            var parts = new List<object>();
+            foreach (var r in references ?? [])
+                parts.Add(new { inline_data = new { mime_type = r.ContentType, data = Convert.ToBase64String(r.Bytes) } });
+            parts.Add(new { text = prompt });
             var body = JsonSerializer.Serialize(new
             {
-                contents = new[] { new { parts = new[] { new { text = prompt } } } },
+                contents = new[] { new { parts } },
                 generationConfig = new
                 {
                     responseModalities = new[] { "IMAGE" },
@@ -103,7 +122,7 @@ namespace AlAmalBusiness.Api.AiTeam
 
             try
             {
-                return new AiImageResult { Success = true, Bytes = Compose(raw), ContentType = "image/jpeg", Model = _model, CostUsd = _cost };
+                return new AiImageResult { Success = true, Bytes = Compose(raw, addLogo), ContentType = "image/jpeg", Model = _model, CostUsd = _cost };
             }
             catch (Exception ex)
             {
@@ -144,9 +163,9 @@ namespace AlAmalBusiness.Api.AiTeam
             return ms.ToArray();
         });
 
-        // Cover-crop to 1080x1350, then the logo on a white rounded plate,
-        // bottom-left, 40px in from the edges.
-        internal static byte[] Compose(byte[] picture)
+        // Cover-crop to 1080x1350, then (addLogo) the logo on a white rounded
+        // plate, bottom-left, 40px in from the edges.
+        internal static byte[] Compose(byte[] picture, bool addLogo = true)
         {
             using var source = SKBitmap.Decode(picture) ?? throw new InvalidOperationException("The image model's picture could not be decoded.");
             using var logo = SKBitmap.Decode(LogoBytes.Value) ?? throw new InvalidOperationException("The logo could not be decoded.");
@@ -161,6 +180,13 @@ namespace AlAmalBusiness.Api.AiTeam
             var h = source.Height * scale;
             using (var src = SKImage.FromBitmap(source))
                 canvas.DrawImage(src, SKRect.Create((Width - w) / 2, (Height - h) / 2, w, h), sampling);
+
+            if (!addLogo)
+            {
+                using var plain = surface.Snapshot();
+                using var plainJpeg = plain.Encode(SKEncodedImageFormat.Jpeg, 90);
+                return plainJpeg.ToArray();
+            }
 
             const float margin = 40, pad = 18, logoHeight = 130;
             var logoWidth = logo.Width * (logoHeight / logo.Height);

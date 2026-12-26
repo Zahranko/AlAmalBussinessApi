@@ -560,6 +560,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             r.Hashtags = string.IsNullOrWhiteSpace(p.Hashtags) ? new() : p.Hashtags.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
             r.CallToAction = p.CallToAction;
             r.ImageKey = p.ImageKey;
+            r.TemplateId = p.TemplateId;
             r.PublishTo = p.PublishTo;
             r.ScheduledFor = p.ScheduledFor;
             r.PublishedAt = p.PublishedAt;

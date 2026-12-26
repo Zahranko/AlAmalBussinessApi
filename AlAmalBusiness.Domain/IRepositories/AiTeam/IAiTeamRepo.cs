@@ -58,6 +58,17 @@ namespace AlAmalBusiness.Domain.IRepositories.AiTeam
         // Replaces the post's image (one per post).
         Task SavePostImageAsync(AiPostImage image);
         Task<AiPostImage?> GetPostImageAsync(Guid key);
+
+        // ---------- post templates ----------
+        // Every template without its picture bytes, default first, then newest.
+        Task<List<AiTemplateRow>> GetTemplatesAsync();
+        // Tracked, with the bytes.
+        Task<AiTemplate?> GetTemplateAsync(int id);
+        Task<AiTemplate?> GetDefaultTemplateAsync();
+        // Saves; with IsDefault set, every other template stops being default.
+        Task AddTemplateAsync(AiTemplate template);
+        Task ClearDefaultTemplateAsync(int exceptId);
+        Task DeleteTemplateAsync(AiTemplate template);
         Task AddEventAsync(AiPostEvent evt);
         Task SaveChangesAsync();
 
@@ -89,5 +100,22 @@ namespace AlAmalBusiness.Domain.IRepositories.AiTeam
 
         Task<AiLeadStats> GetLeadStatsAsync(DateTime from, DateTime toExclusive);
         Task<AiChatbotLeadCounts> GetChatbotLeadCountsAsync(string userName, DateTime today, DateTime monthStart);
+    }
+
+    // A template for lists: everything but the picture.
+    public class AiTemplateRow
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string? Notes { get; set; }
+        public Guid Key { get; set; }
+        public bool HasLogo { get; set; }
+        public bool IsDefault { get; set; }
+        public bool IsActive { get; set; }
+        public AiTemplateSource Source { get; set; }
+        public int? ParentId { get; set; }
+        public string? CreatedByName { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public int PostCount { get; set; }
     }
 }

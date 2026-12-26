@@ -132,6 +132,7 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
 
         // جود's image (the console shows it through its own proxy); null = none yet.
         public Guid? ImageKey { get; set; }
+        public int? TemplateId { get; set; }
         // Instagram | Facebook | Both
         public string? PublishTo { get; set; }
         public DateTime? ScheduledFor { get; set; }
@@ -149,6 +150,69 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
     {
         [System.ComponentModel.DataAnnotations.MaxLength(1000)]
         public string? Note { get; set; }
+        // null = keep the post's template, 0 = none, else that template.
+        public int? TemplateId { get; set; }
+    }
+
+    // ---------- post templates ----------
+
+    public class AiTemplateResponse
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string? Notes { get; set; }
+        public Guid Key { get; set; }
+        public bool HasLogo { get; set; }
+        public bool IsDefault { get; set; }
+        public bool IsActive { get; set; }
+        public AiTemplateSource Source { get; set; }
+        public int? ParentId { get; set; }
+        public string? CreatedByName { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public int PostCount { get; set; }
+    }
+
+    // The owner's own design. The picture as base64 (the console shrinks it
+    // to 1080x1350 first), JPG or PNG, at most 3 MB decoded.
+    public class AiTemplateUploadDTO
+    {
+        [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(100)]
+        public string Name { get; set; } = string.Empty;
+        [System.ComponentModel.DataAnnotations.MaxLength(1000)]
+        public string? Notes { get; set; }
+        [System.ComponentModel.DataAnnotations.Required]
+        public string ImageBase64 { get; set; } = string.Empty;
+        public bool HasLogo { get; set; }
+        public bool IsDefault { get; set; }
+    }
+
+    // جود designs a template from a description.
+    public class AiTemplateCreateDTO
+    {
+        [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(100)]
+        public string Name { get; set; } = string.Empty;
+        [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(2000)]
+        public string Brief { get; set; } = string.Empty;
+        public bool IsDefault { get; set; }
+    }
+
+    // جود improves a template; the result is a new template, the old stays.
+    public class AiTemplateEnhanceDTO
+    {
+        [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(1000)]
+        public string Note { get; set; } = string.Empty;
+    }
+
+    // Null fields are left as they are.
+    public class AiTemplateUpdateDTO
+    {
+        [System.ComponentModel.DataAnnotations.MaxLength(100)]
+        public string? Name { get; set; }
+        [System.ComponentModel.DataAnnotations.MaxLength(1000)]
+        public string? Notes { get; set; }
+        public bool? HasLogo { get; set; }
+        public bool? IsDefault { get; set; }
+        public bool? IsActive { get; set; }
     }
 
     // Post now (PublishAt null or past) or at a Jordan time.
