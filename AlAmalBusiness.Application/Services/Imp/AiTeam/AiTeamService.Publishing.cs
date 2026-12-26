@@ -30,8 +30,9 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         private const int HashtagMax = 30;
         private static readonly TimeSpan ScheduleAhead = TimeSpan.FromDays(60);
 
-        public async Task<AiTeamResult<AiPostResponse>> MakeImageAsync(int id)
+        public async Task<AiTeamResult<AiPostResponse>> MakeImageAsync(int id, string? note = null, string? userId = null)
         {
+            note = string.IsNullOrWhiteSpace(note) ? null : Clip(note.Trim(), 1000);
             if (!_images.IsEnabled)
                 return new AiTeamResult<AiPostResponse> { NotConfigured = true, Error = "Joud can't make images yet: no Gemini API key is set (Gemini:ApiKey)." };
             var post = await _repo.GetPostForUpdateAsync(id);
@@ -42,7 +43,18 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             if (await _repo.SpentSinceAsync(MonthStart) >= settings.MonthlyBudgetUsd)
                 return AiTeamResult<AiPostResponse>.Fail($"This month's AI budget ({settings.MonthlyBudgetUsd:0.00} USD) is used up.");
 
-            var prompt = ImagePrompt(post);
+            // The owner's note goes into the thread first, so it stays even if
+            // the picture then fails; the prompt carries her last few notes, so
+            // a fix asked for earlier isn't undone by the next one.
+            if (note != null)
+                await _repo.AddEventAsync(new AiPostEvent { PostId = post.Id, Kind = AiPostEventKind.ImageFeedback, ActorId = userId, Text = note });
+            var notes = (await GetPostAsync(post.Id))?.Events
+                .Where(e => e.Kind == AiPostEventKind.ImageFeedback && !string.IsNullOrWhiteSpace(e.Text))
+                .Select(e => e.Text)
+                .TakeLast(4)
+                .ToList() ?? [];
+
+            var prompt = ImagePrompt(post, notes);
             var result = await _images.GenerateAsync(prompt);
             await _repo.AddUsageAsync(new AiUsage
             {
@@ -65,7 +77,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 PostId = post.Id,
                 Kind = AiPostEventKind.Image,
                 Member = AiMember.Designer,
-                Text = "جهّزتُ صورة المنشور وعليها شعار المستشفى.",
+                Text = note != null ? "عدّلتُ الصورة حسب ملاحظتك، وعليها شعار المستشفى." : "جهّزتُ صورة المنشور وعليها شعار المستشفى.",
             });
             return AiTeamResult<AiPostResponse>.Ok((await GetPostAsync(post.Id))!);
         }
@@ -221,7 +233,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         // What the image model is asked for: the designer's picture idea, her
         // palette, and the hospital's hard rules. No text in the picture: image
         // models write Arabic badly, and the caption carries the words.
-        private static string ImagePrompt(AiPost post)
+        private static string ImagePrompt(AiPost post, IReadOnlyList<string> ownerNotes)
         {
             AiDesignBrief? d = null;
             if (!string.IsNullOrEmpty(post.DesignJson))
@@ -246,7 +258,13 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 "Rules: absolutely no text, letters, numbers, signs, logos or watermarks anywhere in the image. " +
                 "People, if any, are dressed modestly and appropriately for Jordan; no recognisable patient faces " +
                 "(show hands, silhouettes, backs or soft focus instead); nothing graphic, no needles in skin, no blood, no nudity. " +
-                "Keep the bottom-left corner calm and uncluttered (a logo goes there). Vertical 4:5 composition.";
+                "Keep the bottom-left corner calm and uncluttered (a logo goes there). Vertical 4:5 composition." +
+                // The owner's corrections (often Arabic) outrank the scene above,
+                // never the rules.
+                (ownerNotes.Count == 0 ? "" :
+                    "\nThe hospital's marketing lead rejected earlier versions. Follow her corrections exactly " +
+                    "(they override the scene and mood above, but never the rules); the last one matters most:\n" +
+                    string.Join("\n", ownerNotes.Select((n, i) => $"{i + 1}. {n}")));
         }
 
         private static DateTime TrimSeconds(DateTime t) => new(t.Year, t.Month, t.Day, t.Hour, t.Minute, 0);

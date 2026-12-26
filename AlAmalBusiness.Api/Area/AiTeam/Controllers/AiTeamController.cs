@@ -71,8 +71,10 @@ namespace AlAmalBusiness.Api.Area.AiTeam.Controllers
         public async Task<IActionResult> Produce(int id) => Answer(await _team.ProduceAsync(id));
 
         // جود makes (or remakes) a Ready post's picture (Gemini, ~10-20 s).
+        // Optional body { note }: what the owner wants changed.
         [HttpPost("posts/{id:int}/image")]
-        public async Task<IActionResult> MakeImage(int id) => Answer(await _team.MakeImageAsync(id));
+        public async Task<IActionResult> MakeImage(int id, [FromBody] AiImageRequestDTO? dto) =>
+            Answer(await _team.MakeImageAsync(id, dto?.Note, UserId));
 
         // { target: Instagram|Facebook|Both, publishAt?: Jordan time }. No time
         // (or a past one) posts it now, during this request (~10-30 s).

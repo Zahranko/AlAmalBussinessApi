@@ -144,6 +144,13 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
         public bool CanPublish { get; set; }
     }
 
+    // A new picture for a Ready post, optionally with what to change.
+    public class AiImageRequestDTO
+    {
+        [System.ComponentModel.DataAnnotations.MaxLength(1000)]
+        public string? Note { get; set; }
+    }
+
     // Post now (PublishAt null or past) or at a Jordan time.
     public class AiPublishDTO
     {

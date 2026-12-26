@@ -70,6 +70,8 @@ namespace AlAmalBusiness.Domain.Constants
         // سلمى posted it, or Meta refused (Text says why).
         Published = 12,
         PublishFailed = 13,
+        // The owner's note on جود's picture; the next picture follows it.
+        ImageFeedback = 14,
     }
 
     // What an analysis read. Stored as int: append, never reorder.

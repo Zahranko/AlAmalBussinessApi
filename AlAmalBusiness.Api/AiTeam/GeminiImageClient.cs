@@ -113,19 +113,24 @@ namespace AlAmalBusiness.Api.AiTeam
             }
         }
 
-        // candidates[0].content.parts[*].inlineData.data (base64)
+        // candidates[0].content.parts[*].inlineData.data (base64). The Gemini 3
+        // image models think in draft images first, marked "thought": true;
+        // the last image that isn't a thought is the answer.
         private static string? FindImage(JsonElement root)
         {
+            string? found = null;
             if (!root.TryGetProperty("candidates", out var candidates) || candidates.ValueKind != JsonValueKind.Array) return null;
             foreach (var cand in candidates.EnumerateArray())
             {
                 if (!cand.TryGetProperty("content", out var content) || !content.TryGetProperty("parts", out var parts)) continue;
                 foreach (var part in parts.EnumerateArray())
                 {
+                    if (part.TryGetProperty("thought", out var th) && th.ValueKind == JsonValueKind.True) continue;
                     if ((part.TryGetProperty("inlineData", out var inline) || part.TryGetProperty("inline_data", out inline))
                         && inline.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.String)
-                        return d.GetString();
+                        found = d.GetString();
                 }
+                if (found != null) return found;
             }
             return null;
         }
