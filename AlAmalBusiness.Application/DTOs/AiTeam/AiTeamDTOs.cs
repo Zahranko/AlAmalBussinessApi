@@ -129,6 +129,27 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
         public string? CallToAction { get; set; }
         public AiDesignBrief? Design { get; set; }
         public List<AiPostEventResponse> Events { get; set; } = new();
+
+        // جود's image (the console shows it through its own proxy); null = none yet.
+        public Guid? ImageKey { get; set; }
+        // Instagram | Facebook | Both
+        public string? PublishTo { get; set; }
+        public DateTime? ScheduledFor { get; set; }
+        public DateTime? PublishedAt { get; set; }
+        public string? InstagramPermalink { get; set; }
+        public string? FacebookPermalink { get; set; }
+        public string? PublishError { get; set; }
+        // What the server can do right now (keys and ids configured).
+        public bool CanMakeImage { get; set; }
+        public bool CanPublish { get; set; }
+    }
+
+    // Post now (PublishAt null or past) or at a Jordan time.
+    public class AiPublishDTO
+    {
+        // Instagram | Facebook | Both
+        public string Target { get; set; } = string.Empty;
+        public DateTime? PublishAt { get; set; }
     }
 
     public class AiNewIdeaDTO

@@ -69,6 +69,13 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         public List<MetaCampaign> Campaigns { get; set; } = new();
     }
 
+    // A post that went live: Meta's id and its public link.
+    public class MetaPublished
+    {
+        public string Id { get; set; } = string.Empty;
+        public string? Permalink { get; set; }
+    }
+
     public class MetaResult<T>
     {
         public bool Success { get; set; }
@@ -95,5 +102,16 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         Task<MetaResult<MetaIgAccount>> GetOwnInstagramAsync(int posts, CancellationToken ct = default);
         // Active and paused campaigns with their numbers over the last `days` days.
         Task<MetaResult<MetaCampaignReport>> GetCampaignsAsync(int days, CancellationToken ct = default);
+
+        // ---------- publishing (the token also needs instagram_content_publish
+        // and pages_manage_posts) ----------
+
+        // A token and the Instagram account id are set (the Facebook page is
+        // found from the token: the page linked to that Instagram account).
+        bool CanPublish { get; }
+        // One image post on the hospital's Instagram; Meta downloads imageUrl itself.
+        Task<MetaResult<MetaPublished>> PublishInstagramAsync(string imageUrl, string caption, CancellationToken ct = default);
+        // One photo post on the hospital's Facebook page.
+        Task<MetaResult<MetaPublished>> PublishFacebookAsync(string imageUrl, string caption, CancellationToken ct = default);
     }
 }

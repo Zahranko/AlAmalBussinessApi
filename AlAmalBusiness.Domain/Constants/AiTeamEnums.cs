@@ -42,6 +42,12 @@ namespace AlAmalBusiness.Domain.Constants
         Ready = 5,
         // The owner turned it down. Final.
         Rejected = 6,
+        // Waiting for its publish time (AiPost.ScheduledFor); the worker posts it.
+        Scheduled = 7,
+        // Being sent to Meta right now (claimed, so it can't go out twice).
+        Publishing = 8,
+        // Live on Instagram and/or Facebook. Final.
+        Published = 9,
     }
 
     // One line of a post's thread. Stored as int: append, never reorder.
@@ -56,6 +62,14 @@ namespace AlAmalBusiness.Domain.Constants
         OwnerRejected = 6,
         Caption = 7,
         Design = 8,
+        // جود made the post image (Gemini, with the logo).
+        Image = 9,
+        // The owner picked a publish time / took it back.
+        Scheduled = 10,
+        Unscheduled = 11,
+        // سلمى posted it, or Meta refused (Text says why).
+        Published = 12,
+        PublishFailed = 13,
     }
 
     // What an analysis read. Stored as int: append, never reorder.

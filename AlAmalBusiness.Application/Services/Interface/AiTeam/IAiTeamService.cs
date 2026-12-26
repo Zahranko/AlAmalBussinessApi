@@ -25,6 +25,20 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         // دانة and جود finish an Approved post: Ready.
         Task<AiTeamResult<AiPostResponse>> ProduceAsync(int id);
 
+        // ---------- the image and publishing ----------
+
+        // جود makes (or remakes) a Ready post's image.
+        Task<AiTeamResult<AiPostResponse>> MakeImageAsync(int id);
+        // The owner sends a Ready post: now (سلمى posts it during the request)
+        // or at a time (Scheduled; the worker posts it).
+        Task<AiTeamResult<AiPostResponse>> PublishAsync(int id, AiPublishDTO dto, string userId);
+        // A Scheduled post back to Ready.
+        Task<AiTeamResult<AiPostResponse>> UnscheduleAsync(int id, string userId);
+        // From the worker: posts every Scheduled post whose time has come.
+        Task<int> PublishDueAsync();
+        // The public image endpoint Meta downloads from.
+        Task<(byte[] Bytes, string ContentType)?> GetImageAsync(Guid key);
+
         // ريم reads the last 30 days of CRM leads.
         Task<AiTeamResult<AiAnalysisResponse>> RunAnalysisAsync(string userId);
 

@@ -22,13 +22,16 @@ namespace AlAmalBusiness.Api.AiTeam
 
     // Runs the AI team's background jobs one at a time, each in its own DI
     // scope (its own DbContext), and every 15 minutes asks whether today's
-    // morning cycle is due. The day's claim is the AiRuns unique index, not
+    // morning cycle is due, and every minute posts the scheduled posts whose
+    // time has come (each claimed with a conditional UPDATE, so both
+    // instances may look and only one posts). The day's claim is the AiRuns unique index, not
     // this timer, so a restart or the second instance during a blue/green
     // deploy can't run it twice. AiTeam:SchedulerEnabled = false stops the
     // morning cycle on this instance; runs from the console still work.
     public sealed class AiTeamWorker : BackgroundService
     {
         private static readonly TimeSpan CheckEvery = TimeSpan.FromMinutes(15);
+        private static readonly TimeSpan PublishEvery = TimeSpan.FromMinutes(1);
         private static readonly TimeSpan StartupDelay = TimeSpan.FromMinutes(2);
 
         private readonly AiRunQueue _queue;
@@ -50,7 +53,7 @@ namespace AlAmalBusiness.Api.AiTeam
             {
                 // Runs from the console start at once; only the timed work
                 // (cleanup, the morning cycle) waits for the app to settle.
-                await Task.WhenAll(ConsumeAsync(stoppingToken), TimedAsync(stoppingToken));
+                await Task.WhenAll(ConsumeAsync(stoppingToken), TimedAsync(stoppingToken), PublishLoopAsync(stoppingToken));
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -111,6 +114,28 @@ namespace AlAmalBusiness.Api.AiTeam
             }
         }
 
+        // Scheduled posts. Runs on every instance whatever SchedulerEnabled says:
+        // a post someone scheduled must go out, and the claim prevents doubles.
+        private async Task PublishLoopAsync(CancellationToken ct)
+        {
+            await Task.Delay(StartupDelay, ct);
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    using var scope = _scopes.CreateScope();
+                    var team = scope.ServiceProvider.GetRequiredService<IAiTeamService>();
+                    var n = await team.PublishDueAsync();
+                    if (n > 0) _logger.LogInformation("AI team published {Count} scheduled posts.", n);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "AI team scheduled publishing failed.");
+                }
+                await Task.Delay(PublishEvery, ct);
+            }
+        }
+
         // Runs left Queued/Running by a process that stopped (a deploy, a
         // crash). A live run, here or on the other instance, is younger than
         // the cutoff: a morning cycle takes a few minutes.
@@ -122,6 +147,9 @@ namespace AlAmalBusiness.Api.AiTeam
                 var repo = scope.ServiceProvider.GetRequiredService<AlAmalBusiness.Domain.IRepositories.AiTeam.IAiTeamRepo>();
                 var n = await repo.FailStaleRunsAsync(AppClock.Now.AddMinutes(-20));
                 if (n > 0) _logger.LogWarning("Marked {Count} unfinished AI team runs as failed.", n);
+                // A publish takes well under 5 minutes; older means the process died mid-way.
+                var p = await repo.ResetStalePublishingAsync(AppClock.Now.AddMinutes(-10));
+                if (p > 0) _logger.LogWarning("Put {Count} interrupted AI team posts back to Ready.", p);
             }
             catch (Exception ex)
             {

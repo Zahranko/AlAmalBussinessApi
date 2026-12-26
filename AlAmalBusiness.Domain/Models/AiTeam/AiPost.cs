@@ -41,6 +41,22 @@ namespace AlAmalBusiness.Domain.Models.AiTeam
         // imageIdea, badge); the console draws the preview from it.
         public string? DesignJson { get; set; }
 
+        // The post image جود made (AiPostImage.Key): public, unguessable,
+        // because Meta downloads it from that link when publishing.
+        public Guid? ImageKey { get; set; }
+
+        // Where it goes: Instagram | Facebook | Both (the owner's pick).
+        public string? PublishTo { get; set; }
+        // Jordan time; set while Scheduled.
+        public DateTime? ScheduledFor { get; set; }
+        public DateTime? PublishedAt { get; set; }
+        public string? InstagramMediaId { get; set; }
+        public string? InstagramPermalink { get; set; }
+        public string? FacebookPostId { get; set; }
+        public string? FacebookPermalink { get; set; }
+        // Meta's words from the last failed (or half-failed) publish.
+        public string? PublishError { get; set; }
+
         // Who asked for it; null when Salma proposed it in the morning cycle
         // (RunId says which).
         public string? RequestedById { get; set; }
@@ -53,6 +69,22 @@ namespace AlAmalBusiness.Domain.Models.AiTeam
         public DateTime UpdatedAt { get; set; } = AppClock.Now;
 
         public List<AiPostEvent> Events { get; set; } = new();
+    }
+
+    // The finished post image (JPEG, logo on it), one per post: a new one
+    // replaces the old. In the database because the API container has no
+    // persistent disk, and the nightly SQL backup then covers it too.
+    public class AiPostImage
+    {
+        public int Id { get; set; }
+        public Guid Key { get; set; } = Guid.NewGuid();
+        public int PostId { get; set; }
+        public AiPost? Post { get; set; }
+        public string ContentType { get; set; } = "image/jpeg";
+        public byte[] Bytes { get; set; } = Array.Empty<byte>();
+        // What the image model was asked for.
+        public string Prompt { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; } = AppClock.Now;
     }
 
     // One step in a post's thread. Member is who spoke; null means the owner

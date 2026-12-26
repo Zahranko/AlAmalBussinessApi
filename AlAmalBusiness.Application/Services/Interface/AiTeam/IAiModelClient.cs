@@ -53,5 +53,8 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
 
         // USD for one call on the model the result names, web searches included.
         decimal CostOf(AiModelResult result);
+
+        // What a member's card says she runs on, e.g. "Claude Haiku 5.5".
+        string DisplayName(AiTier tier);
     }
 }

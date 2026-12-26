@@ -143,8 +143,29 @@ builder.Services.AddScoped<ICarCheckService, CarCheckService>();
 builder.Services.AddScoped<ICarTripService, CarTripService>();
 builder.Services.AddScoped<IFuelService, FuelService>();
 builder.Services.AddScoped<AlAmalBusiness.Application.Services.Interface.AiTeam.IAiTeamService, AlAmalBusiness.Application.Services.Imp.AiTeam.AiTeamService>();
-// The AI team's models (Claude). Blank Anthropic:ApiKey = the team is off.
-builder.Services.AddSingleton<AlAmalBusiness.Application.Services.Interface.AiTeam.IAiModelClient, AlAmalBusiness.Api.AiTeam.AnthropicModelClient>();
+// The AI team's models. Claude by default; Gemini when AiTeam:Provider is
+// "gemini", or when it is blank, Anthropic:ApiKey is blank and Gemini:ApiKey
+// is set (the user's test setup, 2026-12-26: one Gemini key runs everyone).
+// No usable key = the team is off.
+var aiProvider = builder.Configuration["AiTeam:Provider"]?.Trim().ToLowerInvariant();
+var useGemini = aiProvider == "gemini"
+    || (string.IsNullOrEmpty(aiProvider)
+        && string.IsNullOrWhiteSpace(builder.Configuration["Anthropic:ApiKey"])
+        && !string.IsNullOrWhiteSpace(builder.Configuration["Gemini:ApiKey"]));
+if (useGemini)
+{
+    builder.Services.AddHttpClient<AlAmalBusiness.Api.AiTeam.GeminiModelClient>(http =>
+    {
+        http.BaseAddress = new Uri("https://generativelanguage.googleapis.com/");
+        http.Timeout = TimeSpan.FromSeconds(180);
+    });
+    builder.Services.AddSingleton<AlAmalBusiness.Application.Services.Interface.AiTeam.IAiModelClient>(sp =>
+        sp.GetRequiredService<AlAmalBusiness.Api.AiTeam.GeminiModelClient>());
+}
+else
+{
+    builder.Services.AddSingleton<AlAmalBusiness.Application.Services.Interface.AiTeam.IAiModelClient, AlAmalBusiness.Api.AiTeam.AnthropicModelClient>();
+}
 // Facebook / Instagram reads for the AI team (Meta section; blank AccessToken = off).
 builder.Services.AddHttpClient<AlAmalBusiness.Application.Services.Interface.AiTeam.IMetaClient, AlAmalBusiness.Api.AiTeam.MetaGraphClient>(http =>
 {
@@ -156,6 +177,12 @@ builder.Services.AddHttpClient<AlAmalBusiness.Application.Services.Interface.AiT
 // queue, one worker that also starts the morning cycle — see AiTeamWorker.
 builder.Services.AddSingleton<AlAmalBusiness.Application.Services.Interface.AiTeam.IAiRunQueue, AlAmalBusiness.Api.AiTeam.AiRunQueue>();
 builder.Services.AddHostedService<AlAmalBusiness.Api.AiTeam.AiTeamWorker>();
+// جود's post images (Gemini; blank Gemini:ApiKey = off) — see GeminiImageClient.
+builder.Services.AddHttpClient<AlAmalBusiness.Application.Services.Interface.AiTeam.IAiImageClient, AlAmalBusiness.Api.AiTeam.GeminiImageClient>(http =>
+{
+    http.BaseAddress = new Uri("https://generativelanguage.googleapis.com/");
+    http.Timeout = TimeSpan.FromSeconds(120);
+});
 builder.Services.AddScoped<AlAmalBusiness.Application.Services.Interface.Profile.IProfileService, AlAmalBusiness.Application.Services.Imp.Profile.ProfileService>();
 // The register's WhatsApp follow-up reminders, through the hospital's own
 // WhatsApp platform (WhatsApp section; blank ApiKey = off) — see the scheduler.

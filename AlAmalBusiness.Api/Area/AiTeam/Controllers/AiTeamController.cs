@@ -70,6 +70,18 @@ namespace AlAmalBusiness.Api.Area.AiTeam.Controllers
         [HttpPost("posts/{id:int}/produce")]
         public async Task<IActionResult> Produce(int id) => Answer(await _team.ProduceAsync(id));
 
+        // جود makes (or remakes) a Ready post's picture (Gemini, ~10-20 s).
+        [HttpPost("posts/{id:int}/image")]
+        public async Task<IActionResult> MakeImage(int id) => Answer(await _team.MakeImageAsync(id));
+
+        // { target: Instagram|Facebook|Both, publishAt?: Jordan time }. No time
+        // (or a past one) posts it now, during this request (~10-30 s).
+        [HttpPost("posts/{id:int}/publish")]
+        public async Task<IActionResult> Publish(int id, AiPublishDTO dto) => Answer(await _team.PublishAsync(id, dto, UserId));
+
+        [HttpPost("posts/{id:int}/unschedule")]
+        public async Task<IActionResult> Unschedule(int id) => Answer(await _team.UnscheduleAsync(id, UserId));
+
         [HttpPost("analysis")]
         public async Task<IActionResult> RunAnalysis() => Answer(await _team.RunAnalysisAsync(UserId));
 

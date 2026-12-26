@@ -65,6 +65,7 @@ public class AppDbContext : IdentityDbContext<User>
       public DbSet<FuelRefill> FuelRefills { get; set; }
       public DbSet<AiPost> AiPosts { get; set; }
       public DbSet<AiPostEvent> AiPostEvents { get; set; }
+      public DbSet<AiPostImage> AiPostImages { get; set; }
       public DbSet<AiAnalysis> AiAnalyses { get; set; }
       public DbSet<AiUsage> AiUsages { get; set; }
       public DbSet<AiTeamSettings> AiTeamSettings { get; set; }
@@ -708,6 +709,23 @@ public class AppDbContext : IdentityDbContext<User>
         modelBuilder.Entity<AiPost>().Property(p => p.CallToAction).HasMaxLength(400);
         modelBuilder.Entity<AiPost>().Property(p => p.Hashtags).HasMaxLength(1000);
         modelBuilder.Entity<AiPost>().HasIndex(p => new { p.Status, p.UpdatedAt });
+        modelBuilder.Entity<AiPost>().HasIndex(p => new { p.Status, p.ScheduledFor });
+        modelBuilder.Entity<AiPost>().Property(p => p.PublishTo).HasMaxLength(20);
+        modelBuilder.Entity<AiPost>().Property(p => p.InstagramMediaId).HasMaxLength(100);
+        modelBuilder.Entity<AiPost>().Property(p => p.InstagramPermalink).HasMaxLength(500);
+        modelBuilder.Entity<AiPost>().Property(p => p.FacebookPostId).HasMaxLength(100);
+        modelBuilder.Entity<AiPost>().Property(p => p.FacebookPermalink).HasMaxLength(500);
+        modelBuilder.Entity<AiPost>().Property(p => p.PublishError).HasMaxLength(1000);
+
+        modelBuilder.Entity<AiPostImage>()
+            .HasOne(i => i.Post)
+            .WithMany()
+            .HasForeignKey(i => i.PostId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<AiPostImage>().HasIndex(i => i.Key).IsUnique();
+        modelBuilder.Entity<AiPostImage>().HasIndex(i => i.PostId);
+        modelBuilder.Entity<AiPostImage>().Property(i => i.ContentType).HasMaxLength(50);
+        modelBuilder.Entity<AiPostImage>().Property(i => i.Prompt).HasMaxLength(4000);
 
         modelBuilder.Entity<AiPostEvent>()
             .HasOne(e => e.Post)

@@ -43,6 +43,8 @@ namespace AlAmalBusiness.Api.AiTeam
 
         public bool IsEnabled => _client != null;
 
+        public string DisplayName(AiTier tier) => tier == AiTier.Smart ? "Claude Sonnet 5.5" : "Claude Haiku 5.5";
+
         public async Task<AiModelResult> RunAsync(AiModelRequest request, CancellationToken ct = default)
         {
             var model = request.Tier == AiTier.Smart ? SmartModel : FastModel;

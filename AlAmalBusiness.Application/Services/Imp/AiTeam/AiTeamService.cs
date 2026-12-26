@@ -35,14 +35,16 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         private readonly IMetaClient _meta;
         private readonly IAiRunQueue _queue;
         private readonly IMemoryCache _cache;
+        private readonly IAiImageClient _images;
 
-        public AiTeamService(IAiTeamRepo repo, IAiModelClient model, IMetaClient meta, IAiRunQueue queue, IMemoryCache cache)
+        public AiTeamService(IAiTeamRepo repo, IAiModelClient model, IMetaClient meta, IAiRunQueue queue, IMemoryCache cache, IAiImageClient images)
         {
             _repo = repo;
             _model = model;
             _meta = meta;
             _queue = queue;
             _cache = cache;
+            _images = images;
         }
 
         private static DateTime MonthStart => new(AppClock.Now.Year, AppClock.Now.Month, 1);
@@ -67,7 +69,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 {
                     Key = m,
                     Model = m == AiMember.Receptionist ? "Gemini"
-                        : tier == AiTier.Smart && !downgraded ? "Claude Sonnet 5.5" : "Claude Haiku 5.5",
+                        : _model.DisplayName(tier == AiTier.Smart && !downgraded ? AiTier.Smart : AiTier.Fast),
                     Downgraded = tier == AiTier.Smart && downgraded,
                     CallsThisMonth = u?.Calls ?? 0,
                     CostThisMonth = u?.CostUsd ?? 0m,
@@ -155,7 +157,11 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         public async Task<AiPostResponse?> GetPostAsync(int id)
         {
             var post = await _repo.GetPostAsync(id);
-            return post == null ? null : ToResponse(post);
+            if (post == null) return null;
+            var r = ToResponse(post);
+            r.CanMakeImage = _images.IsEnabled;
+            r.CanPublish = _meta.CanPublish;
+            return r;
         }
 
         public async Task<AiTeamResult<AiPostResponse>> NewIdeaAsync(AiNewIdeaDTO dto, string userId)
@@ -359,6 +365,9 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             await _repo.AddEventAsync(new AiPostEvent { PostId = post.Id, Kind = AiPostEventKind.Design, Member = AiMember.Designer, Text = Str(d, "message") });
             await _repo.AddUsageAsync(copy.Usage!);
             await _repo.AddUsageAsync(design.Usage!);
+            // جود goes straight on to the picture. If it fails the post is still
+            // Ready, and the post page offers to try again.
+            if (_images.IsEnabled) await MakeImageAsync(post.Id);
             return AiTeamResult<AiPostResponse>.Ok((await GetPostAsync(post.Id))!);
         }
 
@@ -550,6 +559,13 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             r.Caption = p.Caption;
             r.Hashtags = string.IsNullOrWhiteSpace(p.Hashtags) ? new() : p.Hashtags.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
             r.CallToAction = p.CallToAction;
+            r.ImageKey = p.ImageKey;
+            r.PublishTo = p.PublishTo;
+            r.ScheduledFor = p.ScheduledFor;
+            r.PublishedAt = p.PublishedAt;
+            r.InstagramPermalink = p.InstagramPermalink;
+            r.FacebookPermalink = p.FacebookPermalink;
+            r.PublishError = p.PublishError;
             if (!string.IsNullOrEmpty(p.DesignJson))
             {
                 try { r.Design = JsonSerializer.Deserialize<AiDesignBrief>(p.DesignJson); }

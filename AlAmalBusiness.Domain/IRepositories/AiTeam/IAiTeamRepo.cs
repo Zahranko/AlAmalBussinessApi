@@ -44,6 +44,20 @@ namespace AlAmalBusiness.Domain.IRepositories.AiTeam
         Task<List<string>> RecentPostTitlesAsync(int take);
         Task<List<AiPost>> ListPostsOfRunAsync(int runId);
         Task AddPostAsync(AiPost post);
+
+        // ---------- publishing ----------
+
+        // One conditional UPDATE: true only for the caller that moved it, so
+        // two clicks or both blue/green instances can't publish a post twice.
+        Task<bool> TryMovePostStatusAsync(int id, AiPostStatus from, AiPostStatus to);
+        // Scheduled posts whose time has come, oldest first.
+        Task<List<int>> DuePostIdsAsync(DateTime now, int take);
+        // Posts left Publishing by a process that stopped: back to Ready with a
+        // warning to check Instagram/Facebook first (it may already be live).
+        Task<int> ResetStalePublishingAsync(DateTime updatedBefore);
+        // Replaces the post's image (one per post).
+        Task SavePostImageAsync(AiPostImage image);
+        Task<AiPostImage?> GetPostImageAsync(Guid key);
         Task AddEventAsync(AiPostEvent evt);
         Task SaveChangesAsync();
 

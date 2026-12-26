@@ -149,6 +149,46 @@ namespace AlAmalBusiness.Infrastructure.Repository.Imp.AiTeam
         public Task<bool> ScheduledRunExistsAsync(AiRunKind kind, DateTime day) =>
             _context.AiRuns.AnyAsync(r => r.Kind == kind && r.IsScheduled && r.Day == day);
 
+        // ---------- publishing ----------
+
+        public async Task<bool> TryMovePostStatusAsync(int id, AiPostStatus from, AiPostStatus to)
+        {
+            var now = AppClock.Now;
+            var n = await _context.AiPosts
+                .Where(p => p.Id == id && p.Status == from)
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(p => p.Status, to)
+                    .SetProperty(p => p.UpdatedAt, now));
+            return n == 1;
+        }
+
+        public Task<List<int>> DuePostIdsAsync(DateTime now, int take) =>
+            _context.AiPosts.AsNoTracking()
+                .Where(p => p.Status == AiPostStatus.Scheduled && p.ScheduledFor != null && p.ScheduledFor <= now)
+                .OrderBy(p => p.ScheduledFor)
+                .Select(p => p.Id)
+                .Take(take)
+                .ToListAsync();
+
+        public Task<int> ResetStalePublishingAsync(DateTime updatedBefore) =>
+            _context.AiPosts
+                .Where(p => p.Status == AiPostStatus.Publishing && p.UpdatedAt < updatedBefore)
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(p => p.Status, AiPostStatus.Ready)
+                    .SetProperty(p => p.ScheduledFor, (DateTime?)null)
+                    .SetProperty(p => p.PublishError, "Publishing was interrupted (the server restarted). Check Instagram and Facebook before posting again: it may already be live.")
+                    .SetProperty(p => p.UpdatedAt, AppClock.Now));
+
+        public async Task SavePostImageAsync(AiPostImage image)
+        {
+            await _context.AiPostImages.Where(i => i.PostId == image.PostId).ExecuteDeleteAsync();
+            _context.AiPostImages.Add(image);
+            await _context.SaveChangesAsync();
+        }
+
+        public Task<AiPostImage?> GetPostImageAsync(Guid key) =>
+            _context.AiPostImages.AsNoTracking().FirstOrDefaultAsync(i => i.Key == key);
+
         public Task<int> FailStaleRunsAsync(DateTime createdBefore) =>
             _context.AiRuns
                 .Where(r => (r.Status == AiRunStatus.Queued || r.Status == AiRunStatus.Running) && r.CreatedAt < createdBefore)

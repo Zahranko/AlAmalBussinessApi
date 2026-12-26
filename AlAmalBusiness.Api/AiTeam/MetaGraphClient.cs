@@ -5,7 +5,8 @@ using System.Text.Json;
 
 namespace AlAmalBusiness.Api.AiTeam
 {
-    // IMetaClient over Meta's Graph API. Everything is read-only.
+    // IMetaClient over Meta's Graph API. Reads, plus publishing the AI team's
+    // approved posts (instagram_content_publish, pages_manage_posts).
     //
     // Config (Meta section): AccessToken is a system-user token from the
     // hospital's Business Manager (secret, PROD_META_ACCESS_TOKEN), with
@@ -53,6 +54,88 @@ namespace AlAmalBusiness.Api.AiTeam
         public bool IsEnabled { get; }
         public bool CanReadInstagram => IsEnabled && _igUserId != null;
         public bool CanReadAds => IsEnabled && _adAccountId != null;
+        public bool CanPublish => IsEnabled && _igUserId != null;
+
+        // ---------- publishing ----------
+
+        // Instagram's two steps: a media container (Meta downloads the image),
+        // wait until it is FINISHED, then publish it.
+        public async Task<MetaResult<MetaPublished>> PublishInstagramAsync(string imageUrl, string caption, CancellationToken ct = default)
+        {
+            if (!CanPublish) return MetaResult<MetaPublished>.Fail("Instagram is not connected.");
+            var created = await SendAsync(HttpMethod.Post, $"{_igUserId}/media", new() { ["image_url"] = imageUrl, ["caption"] = caption }, null, ct);
+            if (created.Error != null) return MetaResult<MetaPublished>.Fail(created.Error);
+            string? containerId;
+            using (var c = created.Json!) containerId = Str(c.RootElement, "id");
+            if (containerId == null) return MetaResult<MetaPublished>.Fail("Instagram returned no media id.");
+
+            for (var i = 0; ; i++)
+            {
+                var status = await GetAsync($"{containerId}?fields=status_code", ct);
+                if (status.Error != null) return MetaResult<MetaPublished>.Fail(status.Error);
+                string? code;
+                using (var st = status.Json!) code = Str(st.RootElement, "status_code");
+                if (code == "FINISHED") break;
+                if (code is "ERROR" or "EXPIRED") return MetaResult<MetaPublished>.Fail($"Instagram couldn't take the image ({code}).");
+                if (i >= 20) return MetaResult<MetaPublished>.Fail("Instagram is still processing the image. Try again in a minute.");
+                await Task.Delay(TimeSpan.FromSeconds(3), ct);
+            }
+
+            var published = await SendAsync(HttpMethod.Post, $"{_igUserId}/media_publish", new() { ["creation_id"] = containerId }, null, ct);
+            if (published.Error != null) return MetaResult<MetaPublished>.Fail(published.Error);
+            string? mediaId;
+            using (var pj = published.Json!) mediaId = Str(pj.RootElement, "id");
+            if (mediaId == null) return MetaResult<MetaPublished>.Fail("Instagram returned no post id.");
+
+            string? permalink = null;
+            var link = await GetAsync($"{mediaId}?fields=permalink", ct);
+            if (link.Json != null) using (link.Json) permalink = Str(link.Json.RootElement, "permalink");
+            return MetaResult<MetaPublished>.Ok(new MetaPublished { Id = mediaId, Permalink = permalink });
+        }
+
+        // A photo post on the page linked to our Instagram account, with that
+        // page's own token (found from the system-user token, cached).
+        public async Task<MetaResult<MetaPublished>> PublishFacebookAsync(string imageUrl, string caption, CancellationToken ct = default)
+        {
+            if (!CanPublish) return MetaResult<MetaPublished>.Fail("Facebook is not connected.");
+            var page = await GetPageAsync(ct);
+            if (page.Error != null) return MetaResult<MetaPublished>.Fail(page.Error);
+
+            var posted = await SendAsync(HttpMethod.Post, $"{page.Id}/photos", new() { ["url"] = imageUrl, ["message"] = caption }, page.Token, ct);
+            if (posted.Error != null) return MetaResult<MetaPublished>.Fail(posted.Error);
+            string? postId;
+            using (var pj = posted.Json!) postId = Str(pj.RootElement, "post_id") ?? Str(pj.RootElement, "id");
+            if (postId == null) return MetaResult<MetaPublished>.Fail("Facebook returned no post id.");
+
+            string? permalink = null;
+            var link = await SendAsync(HttpMethod.Get, $"{postId}?fields=permalink_url", null, page.Token, ct);
+            if (link.Json != null) using (link.Json) permalink = Str(link.Json.RootElement, "permalink_url");
+            return MetaResult<MetaPublished>.Ok(new MetaPublished { Id = postId, Permalink = permalink });
+        }
+
+        private sealed record PageInfo(string? Id, string? Token, string? Error);
+        private PageInfo? _page;
+
+        private async Task<PageInfo> GetPageAsync(CancellationToken ct)
+        {
+            if (_page != null) return _page;
+            var doc = await GetAsync("me/accounts?fields=id,name,access_token,instagram_business_account&limit=100", ct);
+            if (doc.Error != null) return new(null, null, doc.Error);
+            using var json = doc.Json!;
+            JsonElement? pick = null;
+            foreach (var p in Data(json.RootElement))
+            {
+                if (p.TryGetProperty("instagram_business_account", out var ig) && Str(ig, "id") == _igUserId) { pick = p; break; }
+                pick ??= p;
+            }
+            if (pick == null) return new(null, null, "The Meta token has no Facebook page (give the system user the page).");
+            var id = Str(pick.Value, "id");
+            var token = Str(pick.Value, "access_token");
+            if (id == null || token == null) return new(null, null, "Meta didn't give a page token (the token needs pages_manage_posts).");
+            // Cached for the client's life only: the typed HttpClient is
+            // transient, so a token change after a redeploy is picked up.
+            return _page = new(id, token, null);
+        }
 
         // ---------- Instagram ----------
 
@@ -226,11 +309,17 @@ namespace AlAmalBusiness.Api.AiTeam
 
         private sealed record GraphDoc(JsonDocument? Json, string? Error);
 
-        private async Task<GraphDoc> GetAsync(string path, CancellationToken ct)
+        private Task<GraphDoc> GetAsync(string path, CancellationToken ct) => SendAsync(HttpMethod.Get, path, null, null, ct);
+
+        // form = a POST body; token = a page token instead of the system user's.
+        private async Task<GraphDoc> SendAsync(HttpMethod method, string path, Dictionary<string, string>? form, string? token, CancellationToken ct)
         {
             try
             {
-                using var response = await _http.GetAsync(path, ct);
+                using var request = new HttpRequestMessage(method, path);
+                if (form != null) request.Content = new FormUrlEncodedContent(form);
+                if (token != null) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+                using var response = await _http.SendAsync(request, ct);
                 var body = await response.Content.ReadAsStringAsync(ct);
                 JsonDocument json;
                 try { json = JsonDocument.Parse(body); }

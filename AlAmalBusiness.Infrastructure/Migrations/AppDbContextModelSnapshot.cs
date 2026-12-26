@@ -132,6 +132,14 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.Property<string>("DesignJson")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("FacebookPermalink")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("FacebookPostId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("Format")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -149,6 +157,17 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("ImageKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("InstagramMediaId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("InstagramPermalink")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("ManagerNote")
                         .HasColumnType("nvarchar(max)");
 
@@ -164,6 +183,17 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("PublishError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("PublishTo")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("RequestedById")
                         .HasColumnType("nvarchar(450)");
 
@@ -172,6 +202,9 @@ namespace AlAmalBusiness.Infrastructure.Migrations
 
                     b.Property<int?>("RunId")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("ScheduledFor")
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
@@ -193,6 +226,8 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.HasIndex("RequestedById");
 
                     b.HasIndex("RunId");
+
+                    b.HasIndex("Status", "ScheduledFor");
 
                     b.HasIndex("Status", "UpdatedAt");
 
@@ -233,6 +268,47 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.HasIndex("PostId");
 
                     b.ToTable("AiPostEvents");
+                });
+
+            modelBuilder.Entity("AlAmalBusiness.Domain.Models.AiTeam.AiPostImage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<byte[]>("Bytes")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("Key")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("PostId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Prompt")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.HasIndex("PostId");
+
+                    b.ToTable("AiPostImages");
                 });
 
             modelBuilder.Entity("AlAmalBusiness.Domain.Models.AiTeam.AiRun", b =>
@@ -2613,6 +2689,17 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Actor");
+
+                    b.Navigation("Post");
+                });
+
+            modelBuilder.Entity("AlAmalBusiness.Domain.Models.AiTeam.AiPostImage", b =>
+                {
+                    b.HasOne("AlAmalBusiness.Domain.Models.AiTeam.AiPost", "Post")
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Post");
                 });
