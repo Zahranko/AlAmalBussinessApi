@@ -77,7 +77,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             // The post takes the template's shape (square, portrait or wide),
             // so nothing of the template is cut off.
             var aspect = template == null ? "4:5" : _images.AspectOf(template.Bytes);
-            var prompt = ImagePrompt(post, notes, template, aspect);
+            var prompt = ImagePrompt(post, notes, template, aspect, (await LatestPlaybookAsync())?.ForJoud);
             var result = template == null
                 ? await _images.GenerateAsync(prompt)
                 : await _images.GenerateAsync(prompt, [new AiImageInput { Bytes = template.Bytes, ContentType = template.ContentType }], addLogo: !template.HasLogo, aspect: aspect);
@@ -265,7 +265,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             _ => "Vertical 4:5 composition",
         };
 
-        private static string ImagePrompt(AiPost post, IReadOnlyList<string> ownerNotes, AiTemplate? template, string aspect = "4:5")
+        private static string ImagePrompt(AiPost post, IReadOnlyList<string> ownerNotes, AiTemplate? template, string aspect = "4:5", IReadOnlyList<string>? market = null)
         {
             AiDesignBrief? d = null;
             if (!string.IsNullOrEmpty(post.DesignJson))
@@ -303,6 +303,12 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 "People, if any, are dressed modestly and appropriately for Jordan; no recognisable patient faces " +
                 "(show hands, silhouettes, backs or soft focus instead); nothing graphic, no needles in skin, no blood, no nudity. " +
                 corner + ShapeText(aspect) + (template == null ? "." : ", the same shape as the template; show the whole template, cut nothing off.") +
+                // ريم's visual advice from the market: below the template,
+                // the owner's notes and the rules.
+                (market == null || market.Count == 0 ? "" :
+                    "\nWhat works visually in the local market (the analyst's advice, may be in Arabic; use it where it fits, " +
+                    "never copy a competitor's design, and the template, the corrections below and the rules come first):\n- " +
+                    string.Join("\n- ", market.Take(6))) +
                 // The owner's corrections (often Arabic) outrank the scene above,
                 // never the rules.
                 (ownerNotes.Count == 0 ? "" :

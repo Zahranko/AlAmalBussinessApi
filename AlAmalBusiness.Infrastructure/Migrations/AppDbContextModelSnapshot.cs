@@ -76,6 +76,13 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
+                    b.Property<bool>("FoundByAi")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("FoundReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("InstagramUsername")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -408,6 +415,9 @@ namespace AlAmalBusiness.Infrastructure.Migrations
 
                     b.Property<int>("DailyWebSearches")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastDiscoveryAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<decimal>("MonthlyBudgetUsd")
                         .HasPrecision(8, 2)

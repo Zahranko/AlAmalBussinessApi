@@ -19,6 +19,10 @@ namespace AlAmalBusiness.Domain.Models.AiTeam
         // What the team should know: their strong departments, offers...
         public string? Notes { get; set; }
         public bool IsActive { get; set; } = true;
+        // Added by لمى's market search rather than by an admin, with her
+        // reason (what kind of place it is and why it competes with us).
+        public bool FoundByAi { get; set; }
+        public string? FoundReason { get; set; }
         public DateTime CreatedAt { get; set; } = AppClock.Now;
         public DateTime UpdatedAt { get; set; } = AppClock.Now;
     }

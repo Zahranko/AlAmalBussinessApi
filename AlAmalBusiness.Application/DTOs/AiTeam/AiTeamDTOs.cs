@@ -62,6 +62,27 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
         public DateTime PeriodTo { get; set; }
         public string Report { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; }
+        // Competitors: ريم's advice per member, null on older reports.
+        public AiPlaybook? Playbook { get; set; }
+    }
+
+    // What ريم tells سلمى, دانة and جود from the market (kept in
+    // AiAnalysis.DataJson and read into their prompts).
+    public class AiPlaybook
+    {
+        public List<string> ForSalma { get; set; } = new();
+        public List<string> ForDana { get; set; } = new();
+        public List<string> ForJoud { get; set; } = new();
+        public List<string> Hashtags { get; set; } = new();
+        public List<AiPlaybookExample> Examples { get; set; } = new();
+        public string? Message { get; set; }
+    }
+
+    public class AiPlaybookExample
+    {
+        public string Account { get; set; } = string.Empty;
+        public string? Url { get; set; }
+        public string Lesson { get; set; } = string.Empty;
     }
 
     public class AiTeamSettingsDTO
@@ -249,7 +270,7 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
         public static AiTeamResult<T> Ok(T item) => new() { Success = true, Item = item };
         public static AiTeamResult<T> Fail(string error) => new() { Error = error };
         public static AiTeamResult<T> Missing() => new() { NotFound = true };
-        public static AiTeamResult<T> Off() => new() { NotConfigured = true, Error = "The AI team is not configured (no Anthropic API key)." };
+        public static AiTeamResult<T> Off() => new() { NotConfigured = true, Error = "The AI team is not configured (no AI model key: Gemini__ApiKey or Anthropic__ApiKey)." };
     }
 
     // ---------- competitors and the morning cycle ----------
@@ -268,6 +289,10 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
         public string? Website { get; set; }
         public string? Notes { get; set; }
         public bool IsActive { get; set; } = true;
+        // Read only: set when لمى's market search added it.
+        public bool FoundByAi { get; set; }
+        public string? FoundReason { get; set; }
+        public DateTime? CreatedAt { get; set; }
     }
 
     public class AiRunListItem
@@ -318,6 +343,10 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
         public int WebSearchesAllowed { get; set; }
         public List<AiScanAccount> Competitors { get; set; } = new();
         public AiScanAccount? Own { get; set; }
+        // لمى's market search, when this run made one: her notes and the
+        // competitors it added to the watch list.
+        public string? DiscoverText { get; set; }
+        public List<AiCompetitorDTO> Found { get; set; } = new();
     }
 
     public class AiRunResponse : AiRunListItem
@@ -337,6 +366,7 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
         public int DailyHour { get; set; }
         public int DailyIdeas { get; set; }
         public int DailyWebSearches { get; set; }
+        public DateTime? LastDiscoveryAt { get; set; }
         public List<AiCompetitorDTO> Competitors { get; set; } = new();
         public List<AiRunListItem> Runs { get; set; } = new();
         // The newest run in full (even a failed one, so the page says why).

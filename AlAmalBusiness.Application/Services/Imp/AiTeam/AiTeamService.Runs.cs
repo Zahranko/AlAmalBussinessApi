@@ -16,12 +16,16 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
     // The work that runs in the background (AiRun), plus the competitors list.
     //
     // The morning cycle (AiRunKind.Daily), once a day after DailyHour:
+    //   0. discover— once a week, or with fewer than 3 competitors watched,
+    //                لمى searches the market and adds new ones
+    //                (AiTeamService.Research.cs); a failure here doesn't stop the run;
     //   1. gather  — the competitors' latest Instagram posts with likes and
     //                comments (Business Discovery) and ours, no model call;
-    //   2. scan    — سلمى (Haiku + a few web searches) writes what each
+    //   2. scan    — لمى (fast model + a few web searches) writes what each
     //                competitor is doing;
-    //   3. analysis— ريم (Sonnet) explains what works and why, and writes a
-    //                brief for سلمى (AiAnalysis, Kind = Competitors);
+    //   3. analysis— ريم (smart model) explains what works and why, with a
+    //                brief and a playbook for سلمى, دانة and جود
+    //                (AiAnalysis, Kind = Competitors, DataJson = AiPlaybook);
     //   4. ideas   — سلمى turns the brief into DailyIdeas post ideas;
     //   5. review  — نور reviews each, exactly as she reviews any idea, so
     //                the approved ones wait in the owner's queue.
@@ -62,6 +66,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 DailyHour = settings.DailyHour,
                 DailyIdeas = settings.DailyIdeas,
                 DailyWebSearches = settings.DailyWebSearches,
+                LastDiscoveryAt = settings.LastDiscoveryAt,
                 Competitors = (await _repo.ListCompetitorsAsync(false)).Select(ToDto).ToList(),
                 Runs = runs.Select(r => Fill(new AiRunListItem(), r)).ToList(),
                 Latest = runs.Count == 0 ? null : await GetRunAsync(runs[0].Id),
@@ -207,6 +212,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             try
             {
                 if (run.Kind == AiRunKind.Daily) await DailyAsync(run);
+                else if (run.Kind == AiRunKind.Discover) await DiscoverRunAsync(run);
                 else await CampaignsAsync(run);
             }
             catch
@@ -244,9 +250,20 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             if (!_model.IsEnabled) { Stop(run, AiRunStatus.Failed, "The AI team is not configured."); return; }
             var settings = await _repo.GetSettingsAsync();
             var competitors = await _repo.ListCompetitorsAsync(true);
+
+            // 0. Lama's market search, weekly
+            DiscoverOutcome? found = null;
+            if (await ShouldDiscoverAsync(competitors.Count))
+            {
+                await Step(run, "discover");
+                found = await DiscoverAsync();
+                if (found.Added.Count > 0) competitors = await _repo.ListCompetitorsAsync(true);
+            }
             if (competitors.Count == 0)
             {
-                Stop(run, AiRunStatus.Skipped, "No competitors to watch yet. Add them on the Competitors page.");
+                Stop(run, AiRunStatus.Skipped, found?.Error != null
+                    ? "No competitors to watch, and Lama's market search failed: " + found.Error
+                    : "No competitors to watch yet. Add them on the Competitors page.");
                 return;
             }
 
@@ -256,6 +273,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             {
                 InstagramConnected = _meta.CanReadInstagram,
                 WebSearchesAllowed = Math.Clamp(settings.DailyWebSearches, 0, 5),
+                DiscoverText = found?.Text,
+                Found = found?.Added.Select(ToDto).ToList() ?? new(),
             };
             foreach (var c in competitors)
             {
@@ -286,7 +305,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 return;
             }
 
-            // 2. Salma's scan
+            // 2. Lama's scan
             await Step(run, "scan");
             var scanInput = new StringBuilder();
             scanInput.AppendLine($"تاريخ اليوم: {AppClock.Now:yyyy-MM-dd}");
@@ -309,8 +328,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 ? $"البحث على الإنترنت متاح لكِ اليوم: حتى {data.WebSearchesAllowed} عمليات بحث، استخدمي الأقل إن كفى."
                 : "البحث على الإنترنت غير متاح اليوم: اعتمدي على أرقام إنستغرام فقط.");
 
-            var scan = await Run(AiMember.PostCreator, "scan", null, AiTeamPrompts.Scanner, scanInput.ToString(), null, 3000, "low", data.WebSearchesAllowed);
-            if (scan.Error != null) { Stop(run, AiRunStatus.Failed, "Salma's scan: " + scan.Error); return; }
+            var scan = await Run(AiMember.Researcher, "scan", null, AiTeamPrompts.Scanner, scanInput.ToString(), null, 3000, "low", data.WebSearchesAllowed);
+            if (scan.Error != null) { Stop(run, AiRunStatus.Failed, "Lama's scan: " + scan.Error); return; }
             await _repo.AddUsageAsync(scan.Usage!);
             run.ScanText = scan.Text!.Trim();
             await _repo.SaveChangesAsync();
@@ -321,7 +340,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             var stats = await _repo.GetLeadStatsAsync(to.AddDays(-30), to);
             var recent = await _repo.RecentPostTitlesAsync(15);
             var reemInput = new StringBuilder();
-            reemInput.AppendLine("تقرير رصد سلمى لليوم:");
+            reemInput.AppendLine("تقرير رصد لمى لليوم:");
             reemInput.AppendLine(run.ScanText);
             reemInput.AppendLine();
             if (anyPosts) reemInput.AppendLine("أرقام منشورات المنافسين على إنستغرام (JSON):\n" + PromptData(data.Competitors) + "\n");
@@ -337,14 +356,18 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             reemInput.AppendLine();
             reemInput.AppendLine(recent.Count == 0 ? "لم ننشر أفكارًا بعد." : "آخر أفكار منشوراتنا:\n- " + string.Join("\n- ", recent));
 
-            var reem = await Run(AiMember.Analyst, "competitors", null, AiTeamPrompts.CompetitorAnalyst, reemInput.ToString(), null, 6000, "medium");
+            var reem = await Run(AiMember.Analyst, "competitors", null, AiTeamPrompts.CompetitorAnalyst, reemInput.ToString(), AiTeamPrompts.CompetitorSchema, 7000, "medium");
             if (reem.Error != null) { Stop(run, AiRunStatus.Failed, "Reem's analysis: " + reem.Error); return; }
+            var playbook = ReadPlaybook(reem.Json!.Value);
+            var report = Str(reem.Json!.Value, "report");
+            if (report.Length == 0) { await _repo.AddUsageAsync(reem.Usage!); Stop(run, AiRunStatus.Failed, "Reem's answer held no report."); return; }
             var analysis = new AiAnalysis
             {
                 Kind = AiAnalysisKind.Competitors,
                 PeriodFrom = AppClock.Now.Date.AddDays(-14),
                 PeriodTo = AppClock.Now.Date,
-                Report = reem.Text!.Trim(),
+                Report = report,
+                DataJson = playbook == null ? null : JsonSerializer.Serialize(playbook),
                 CreatedById = run.TriggeredById,
             };
             await _repo.AddAnalysisAsync(analysis);
@@ -355,7 +378,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             // 4. Salma's ideas
             await Step(run, "ideas");
             var count = Math.Clamp(settings.DailyIdeas, 1, 3);
-            var ideasInput = $"العدد المطلوب من الأفكار: {count}\n\nتحليل ريم لرصد اليوم:\n{analysis.Report}\n\n" +
+            var ideasInput = $"العدد المطلوب من الأفكار: {count}\n\nتحليل ريم لرصد اليوم:\n{analysis.Report}" +
+                PlaybookFor(playbook, AiMember.PostCreator) + "\n\n" +
                 (recent.Count == 0 ? "لا توجد منشورات سابقة." : "عناوين آخر منشوراتنا (لا تكرريها):\n- " + string.Join("\n- ", recent));
             var ideas = await Run(AiMember.PostCreator, "daily-ideas", null, AiTeamPrompts.DailyIdeas, ideasInput, AiTeamPrompts.IdeasSchema, 1200 + 900 * count, "low");
             if (ideas.Error != null) { Stop(run, AiRunStatus.Failed, "Salma's ideas: " + ideas.Error); return; }
@@ -377,6 +401,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             run.IdeasCreated = posts.Count;
             await _repo.SaveChangesAsync();
             if (posts.Count == 0) { Stop(run, AiRunStatus.Failed, "Salma's answer held no ideas."); return; }
+            if (found?.Error != null) run.Error = "Lama's market search failed: " + found.Error;
 
             // 5. Nour reviews each one
             await Step(run, "review");
@@ -386,7 +411,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 if (!review.Success)
                 {
                     // The idea stays with the manager; the owner can ask her from the post page.
-                    run.Error = "Nour couldn't review every idea: " + review.Error;
+                    run.Error = (run.Error == null ? "" : run.Error + " ") + "Nour couldn't review every idea: " + review.Error;
                     break;
                 }
             }
@@ -591,6 +616,9 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             Website = c.Website,
             Notes = c.Notes,
             IsActive = c.IsActive,
+            FoundByAi = c.FoundByAi,
+            FoundReason = c.FoundReason,
+            CreatedAt = c.CreatedAt,
         };
 
         private static T Fill<T>(T item, AiRun r) where T : AiRunListItem

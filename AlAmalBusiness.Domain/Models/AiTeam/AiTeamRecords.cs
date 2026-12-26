@@ -14,6 +14,7 @@ namespace AlAmalBusiness.Domain.Models.AiTeam
         // Arabic, markdown-ish plain text.
         public string Report { get; set; } = string.Empty;
         // Campaigns: the numbers Reem read and her verdict per campaign (JSON).
+        // Competitors: her playbook for سلمى, دانة and جود (JSON).
         public string? DataJson { get; set; }
         // Null when the morning cycle wrote it.
         public string? CreatedById { get; set; }
@@ -61,6 +62,9 @@ namespace AlAmalBusiness.Domain.Models.AiTeam
         public int DailyHour { get; set; } = 9;
         public int DailyIdeas { get; set; } = 2;
         public int DailyWebSearches { get; set; } = 3;
+        // When لمى last searched the market for new competitors; the morning
+        // cycle repeats it once a week (null = never, so the next run does).
+        public DateTime? LastDiscoveryAt { get; set; }
         public DateTime UpdatedAt { get; set; } = AppClock.Now;
     }
 }

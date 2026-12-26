@@ -184,7 +184,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             user.AppendLine();
             if (scan != null)
             {
-                user.AppendLine($"آخر تحليل من ريم لرصد المنافسين ({scan.CreatedAt:yyyy-MM-dd}):\n{Clip(scan.Report, 3000)}");
+                user.AppendLine($"آخر تحليل من ريم لرصد المنافسين ({scan.CreatedAt:yyyy-MM-dd}):\n{Clip(scan.Report, 3000)}" +
+                    PlaybookFor(PlaybookOf(scan), AiMember.PostCreator));
                 user.AppendLine();
             }
             user.AppendLine(recent.Count == 0 ? "لا توجد منشورات سابقة." : "عناوين آخر المنشورات (لا تكرريها):\n- " + string.Join("\n- ", recent));
@@ -335,9 +336,11 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
 
             // The two are independent; one after the other keeps the
             // DbContext single-threaded (the model calls are a few seconds each).
-            var copy = await Run(AiMember.Copywriter, "caption", post.Id, AiTeamPrompts.Copywriter, brief, AiTeamPrompts.CopySchema, 2500, "low");
+            // ريم's market playbook: each one reads her own part.
+            var playbook = await LatestPlaybookAsync();
+            var copy = await Run(AiMember.Copywriter, "caption", post.Id, AiTeamPrompts.Copywriter, brief + PlaybookFor(playbook, AiMember.Copywriter), AiTeamPrompts.CopySchema, 2500, "low");
             if (copy.Error != null) return AiTeamResult<AiPostResponse>.Fail(copy.Error);
-            var design = await Run(AiMember.Designer, "design", post.Id, AiTeamPrompts.Designer, brief, AiTeamPrompts.DesignSchema, 2000, "low");
+            var design = await Run(AiMember.Designer, "design", post.Id, AiTeamPrompts.Designer, brief + PlaybookFor(playbook, AiMember.Designer), AiTeamPrompts.DesignSchema, 2000, "low");
             if (design.Error != null)
             {
                 await _repo.AddUsageAsync(copy.Usage!);
@@ -530,6 +533,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             PeriodTo = a.PeriodTo,
             Report = a.Report,
             CreatedAt = a.CreatedAt,
+            Playbook = PlaybookOf(a),
         };
 
         private static T Fill<T>(T item, AiPost p) where T : AiPostListItem

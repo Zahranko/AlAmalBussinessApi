@@ -22,6 +22,10 @@ namespace AlAmalBusiness.Domain.Constants
         Copywriter = 4,
         // جود — writes the design brief the console draws as a preview.
         Designer = 5,
+        // لمى — the market researcher (added 2026-12-26): finds the women's
+        // hospitals, IVF centres and clinics in Jordan on the web, adds them
+        // to the watch list, and reads their posts every morning for ريم.
+        Researcher = 6,
     }
 
     // Where a post idea is in the chain: creator -> manager -> owner -> copy
@@ -93,6 +97,9 @@ namespace AlAmalBusiness.Domain.Constants
         Daily = 0,
         // ريم reads the ad campaigns and suggests what to change.
         Campaigns = 1,
+        // لمى searches the market for women's-care competitors in Jordan and
+        // adds the new ones to the watch list (also weekly inside Daily).
+        Discover = 2,
     }
 
     public enum AiRunStatus

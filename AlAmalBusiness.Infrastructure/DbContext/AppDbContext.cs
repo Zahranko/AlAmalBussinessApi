@@ -780,6 +780,7 @@ public class AppDbContext : IdentityDbContext<User>
         modelBuilder.Entity<AiCompetitor>().Property(c => c.Website).HasMaxLength(300);
         modelBuilder.Entity<AiCompetitor>().Property(c => c.Notes).HasMaxLength(1000);
         modelBuilder.Entity<AiCompetitor>().HasIndex(c => c.Name).IsUnique();
+        modelBuilder.Entity<AiCompetitor>().Property(c => c.FoundReason).HasMaxLength(500);
 
         // One scheduled run per kind per day: the claim that keeps two app
         // instances (blue/green overlap) from both running the morning cycle.
