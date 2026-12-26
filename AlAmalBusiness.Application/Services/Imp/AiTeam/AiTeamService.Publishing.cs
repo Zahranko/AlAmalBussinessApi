@@ -74,10 +74,13 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 .TakeLast(4)
                 .ToList() ?? [];
 
-            var prompt = ImagePrompt(post, notes, template);
+            // The post takes the template's shape (square, portrait or wide),
+            // so nothing of the template is cut off.
+            var aspect = template == null ? "4:5" : _images.AspectOf(template.Bytes);
+            var prompt = ImagePrompt(post, notes, template, aspect);
             var result = template == null
                 ? await _images.GenerateAsync(prompt)
-                : await _images.GenerateAsync(prompt, [new AiImageInput { Bytes = template.Bytes, ContentType = template.ContentType }], addLogo: !template.HasLogo);
+                : await _images.GenerateAsync(prompt, [new AiImageInput { Bytes = template.Bytes, ContentType = template.ContentType }], addLogo: !template.HasLogo, aspect: aspect);
             await _repo.AddUsageAsync(new AiUsage
             {
                 Member = AiMember.Designer,
@@ -255,7 +258,14 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         // What the image model is asked for: the designer's picture idea, her
         // palette, and the hospital's hard rules. No text in the picture: image
         // models write Arabic badly, and the caption carries the words.
-        private static string ImagePrompt(AiPost post, IReadOnlyList<string> ownerNotes, AiTemplate? template)
+        private static string ShapeText(string aspect) => aspect switch
+        {
+            "1:1" => "Square 1:1 composition",
+            "16:9" => "Wide 16:9 landscape composition",
+            _ => "Vertical 4:5 composition",
+        };
+
+        private static string ImagePrompt(AiPost post, IReadOnlyList<string> ownerNotes, AiTemplate? template, string aspect = "4:5")
         {
             AiDesignBrief? d = null;
             if (!string.IsNullOrEmpty(post.DesignJson))
@@ -292,7 +302,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                     : "Rules: no new text, letters, numbers, signs, logos or watermarks beyond what the template already has. ") +
                 "People, if any, are dressed modestly and appropriately for Jordan; no recognisable patient faces " +
                 "(show hands, silhouettes, backs or soft focus instead); nothing graphic, no needles in skin, no blood, no nudity. " +
-                corner + "Vertical 4:5 composition." +
+                corner + ShapeText(aspect) + (template == null ? "." : ", the same shape as the template; show the whole template, cut nothing off.") +
                 // The owner's corrections (often Arabic) outrank the scene above,
                 // never the rules.
                 (ownerNotes.Count == 0 ? "" :

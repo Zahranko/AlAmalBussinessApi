@@ -98,10 +98,10 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             var note = dto.Note?.Trim();
             if (string.IsNullOrEmpty(note)) return AiTeamResult<AiTemplateResponse>.Fail("Tell Joud what to improve.");
 
-            var prompt = TemplateEnhancePrompt(source, note);
+            var prompt = TemplateEnhancePrompt(source, note, _images.AspectOf(source.Bytes));
             var refs = new List<AiImageInput> { new() { Bytes = source.Bytes, ContentType = source.ContentType } };
             // A template without the logo gets the real one added afterwards.
-            var made = await MakeTemplateImageAsync(prompt, refs, addLogo: !source.HasLogo);
+            var made = await MakeTemplateImageAsync(prompt, refs, addLogo: !source.HasLogo, aspect: _images.AspectOf(source.Bytes));
             if (!made.Success) return AiTeamResult<AiTemplateResponse>.Fail(made.Error!);
 
             var template = new AiTemplate
@@ -150,7 +150,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             return AiTeamResult<bool>.Ok(true);
         }
 
-        private async Task<AiImageResult> MakeTemplateImageAsync(string prompt, IReadOnlyList<AiImageInput> refs, bool addLogo)
+        private async Task<AiImageResult> MakeTemplateImageAsync(string prompt, IReadOnlyList<AiImageInput> refs, bool addLogo, string aspect = "4:5")
         {
             if (!_images.IsEnabled)
                 return new AiImageResult { Error = "Joud can't make images yet: no Gemini API key is set (Gemini:ApiKey)." };
@@ -158,7 +158,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             if (await _repo.SpentSinceAsync(MonthStart) >= settings.MonthlyBudgetUsd)
                 return new AiImageResult { Error = $"This month's AI budget ({settings.MonthlyBudgetUsd:0.00} USD) is used up." };
 
-            var result = await _images.GenerateAsync(prompt, refs, addLogo);
+            var result = await _images.GenerateAsync(prompt, refs, addLogo, aspect);
             await _repo.AddUsageAsync(new AiUsage
             {
                 Member = AiMember.Designer,
@@ -214,9 +214,9 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             "Nothing graphic, modest and appropriate for Jordan.\n" +
             $"The owner's description (follow it; it may be in Arabic): {brief}";
 
-        private static string TemplateEnhancePrompt(AiTemplate source, string note) =>
+        private static string TemplateEnhancePrompt(AiTemplate source, string note, string aspect) =>
             "The attached image is a social media post template of Al Amal Hospital, a women's and maternity hospital " +
-            "in Amman, Jordan. Make an improved version of this same template, vertical 4:5.\n" +
+            $"in Amman, Jordan. Make an improved version of this same template, in the same shape ({aspect}); keep the whole design in frame.\n" +
             "Keep its idea, layout and brand colours unless the note below says otherwise, and make it look more " +
             "polished and professional.\n" +
             (source.HasLogo

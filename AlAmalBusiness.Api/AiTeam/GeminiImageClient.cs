@@ -18,7 +18,13 @@ namespace AlAmalBusiness.Api.AiTeam
     public sealed class GeminiImageClient : IAiImageClient
     {
         private const int Width = 1080;
-        private const int Height = 1350;
+        // Instagram's post shapes, all 1080 wide.
+        private static int HeightFor(string aspect) => aspect switch
+        {
+            "1:1" => 1080,
+            "16:9" => 608,
+            _ => 1350,
+        };
 
         private readonly HttpClient _http;
         private readonly ILogger<GeminiImageClient> _logger;
@@ -50,7 +56,7 @@ namespace AlAmalBusiness.Api.AiTeam
         {
             try
             {
-                return new AiImageResult { Success = true, Bytes = Compose(upload, addLogo: false), ContentType = "image/jpeg" };
+                return new AiImageResult { Success = true, Bytes = Shrink(upload), ContentType = "image/jpeg" };
             }
             catch (Exception ex)
             {
@@ -59,8 +65,25 @@ namespace AlAmalBusiness.Api.AiTeam
             }
         }
 
-        public async Task<AiImageResult> GenerateAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, bool addLogo = true, CancellationToken ct = default)
+        public string AspectOf(byte[] image)
         {
+            try
+            {
+                using var codec = SKCodec.Create(new MemoryStream(image));
+                if (codec == null) return "4:5";
+                var r = (double)codec.Info.Width / codec.Info.Height;
+                // Between the shapes' ratios (0.8, 1, 1.78).
+                return r < 0.9 ? "4:5" : r < 1.35 ? "1:1" : "16:9";
+            }
+            catch
+            {
+                return "4:5";
+            }
+        }
+
+        public async Task<AiImageResult> GenerateAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, bool addLogo = true, string aspect = "4:5", CancellationToken ct = default)
+        {
+            if (aspect is not ("4:5" or "1:1" or "16:9")) aspect = "4:5";
             var fail = (string error) => new AiImageResult { Error = error, Model = _model };
             if (_key == null) return fail("No Gemini API key is set.");
 
@@ -74,7 +97,7 @@ namespace AlAmalBusiness.Api.AiTeam
                 generationConfig = new
                 {
                     responseModalities = new[] { "IMAGE" },
-                    imageConfig = new { aspectRatio = "4:5" },
+                    imageConfig = new { aspectRatio = aspect },
                 },
             });
 
@@ -122,7 +145,7 @@ namespace AlAmalBusiness.Api.AiTeam
 
             try
             {
-                return new AiImageResult { Success = true, Bytes = Compose(raw, addLogo), ContentType = "image/jpeg", Model = _model, CostUsd = _cost };
+                return new AiImageResult { Success = true, Bytes = Compose(raw, addLogo, HeightFor(aspect)), ContentType = "image/jpeg", Model = _model, CostUsd = _cost };
             }
             catch (Exception ex)
             {
@@ -165,8 +188,26 @@ namespace AlAmalBusiness.Api.AiTeam
 
         // Cover-crop to 1080x1350, then (addLogo) the logo on a white rounded
         // plate, bottom-left, 40px in from the edges.
-        internal static byte[] Compose(byte[] picture, bool addLogo = true)
+        // A template as uploaded: its own shape, longest side at most 1350.
+        internal static byte[] Shrink(byte[] picture)
         {
+            using var source = SKBitmap.Decode(picture) ?? throw new InvalidOperationException("The picture could not be decoded.");
+            var scale = Math.Min(1f, 1350f / Math.Max(source.Width, source.Height));
+            var w = Math.Max(1, (int)Math.Round(source.Width * scale));
+            var h = Math.Max(1, (int)Math.Round(source.Height * scale));
+            using var surface = SKSurface.Create(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Premul));
+            // White under a transparent PNG, as it would show on Instagram.
+            surface.Canvas.Clear(SKColors.White);
+            using (var src = SKImage.FromBitmap(source))
+                surface.Canvas.DrawImage(src, SKRect.Create(0, 0, w, h), new SKSamplingOptions(SKCubicResampler.Mitchell));
+            using var image = surface.Snapshot();
+            using var jpeg = image.Encode(SKEncodedImageFormat.Jpeg, 92);
+            return jpeg.ToArray();
+        }
+
+        internal static byte[] Compose(byte[] picture, bool addLogo = true, int height = 1350)
+        {
+            var Height = height;
             using var source = SKBitmap.Decode(picture) ?? throw new InvalidOperationException("The image model's picture could not be decoded.");
             using var logo = SKBitmap.Decode(LogoBytes.Value) ?? throw new InvalidOperationException("The logo could not be decoded.");
 

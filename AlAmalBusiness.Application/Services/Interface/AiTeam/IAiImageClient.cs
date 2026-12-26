@@ -32,11 +32,17 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
 
         // references go to the model before the prompt; addLogo = false when
         // the picture already carries the logo (a template that has it).
-        Task<AiImageResult> GenerateAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, bool addLogo = true, CancellationToken ct = default);
+        // aspect: one of the post shapes Instagram takes, "4:5" (1080x1350),
+        // "1:1" (1080x1080) or "16:9" (1080x608); the result has that size.
+        Task<AiImageResult> GenerateAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, bool addLogo = true, string aspect = "4:5", CancellationToken ct = default);
 
-        // An uploaded template made post-shaped: decoded (so it is really an
-        // image), cover-cropped to 1080x1350, JPEG. No model call, no cost.
+        // An uploaded template, decoded (so it is really an image) and shrunk
+        // to fit 1350 px, in its own shape: nothing is cropped. JPEG.
         AiImageResult Prepare(byte[] upload);
+
+        // The post shape ("4:5", "1:1", "16:9") nearest to a picture's own,
+        // so a post made from a template keeps the template's shape.
+        string AspectOf(byte[] image);
 
         // The hospital logo (PNG), to show a model what it looks like.
         AiImageInput Logo { get; }
