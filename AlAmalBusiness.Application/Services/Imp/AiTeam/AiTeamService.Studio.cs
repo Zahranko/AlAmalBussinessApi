@@ -36,9 +36,17 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             public int? TemplateId { get; set; }
         }
 
+        // Starts the stored prompt of a picture kept as the bare photograph
+        // (a template with a photo area goes on it at Finish), so a later
+        // edit knows it can work on the photo alone.
+        private const string PhotoMark = "[photo] ";
+
         private sealed class Candidate
         {
+            // What the post looks like (with the template on, if framed): checked.
             public byte[] Bytes { get; set; } = Array.Empty<byte>();
+            // What the image model drew: kept, edited, finished.
+            public byte[] Raw { get; set; } = Array.Empty<byte>();
             public string Prompt { get; set; } = string.Empty;
             public bool Pass { get; set; }
             public int Score { get; set; }
@@ -135,21 +143,31 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             var decisions = await DecisionLinesAsync(AiMember.Designer);
             var brand = await _repo.GetSettingsAsync();
             var style = await LatestStyleGuideAsync();
-            var scenePrompt = ImagePrompt(post, notes, template, aspect, market, decisions, brand, style);
+            // A template with a photo area: the model draws the photo alone and
+            // the template goes on over it, so the photo always fills it.
+            var framed = template != null && _images.HasPhotoArea(template.Bytes);
+            var drawTemplate = framed ? null : template;
+            var drawRef = framed ? null : templateRef;
+            var scenePrompt = ImagePrompt(post, notes, template, aspect, market, decisions, brand, style, photoOnly: framed);
 
             // A note on a picture we still have without its logo edits that
             // picture; anything else draws a new one.
             byte[]? editFrom = null;
             if (job.Note != null && post.ImageKey != null && sameTemplate)
-                editFrom = (await _repo.GetPostImageAsync(post.ImageKey.Value))?.SourceBytes;
+            {
+                var current = await _repo.GetPostImageAsync(post.ImageKey.Value);
+                // A picture drawn in the template before (not a bare photo)
+                // is drawn anew instead, as a photo.
+                if (!framed || current?.Prompt?.StartsWith(PhotoMark) == true) editFrom = current?.SourceBytes;
+            }
 
             var candidates = new List<Candidate>();
             string? stopNote = null;
             var settings = await _repo.GetSettingsAsync();
 
             await Step(run, "draw");
-            var prompt = editFrom == null ? scenePrompt : EditPrompt(scenePrompt, job.Note!, template);
-            var refs = Refs(editFrom, templateRef);
+            var prompt = editFrom == null ? scenePrompt : EditPrompt(scenePrompt, job.Note!, drawTemplate);
+            var refs = Refs(editFrom, drawRef);
             for (var round = 0; ; round++)
             {
                 var drawn = await DrawLoggedAsync(prompt, refs, aspect, post.Id);
@@ -159,7 +177,12 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                     stopNote = drawn.Error;
                     break;
                 }
-                var c = new Candidate { Bytes = drawn.Bytes, Prompt = prompt };
+                var c = new Candidate { Bytes = drawn.Bytes, Raw = drawn.Bytes, Prompt = prompt };
+                if (framed)
+                {
+                    var look = _images.Frame(drawn.Bytes, template!.Bytes, aspect);
+                    if (look.Success) c.Bytes = look.Bytes;
+                }
                 candidates.Add(c);
 
                 await Step(run, $"check{round + 1}");
@@ -169,8 +192,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 if (await _repo.SpentSinceAsync(MonthStart) >= settings.MonthlyBudgetUsd) { stopNote = "budget"; break; }
 
                 await Step(run, $"fix{round + 1}");
-                prompt = FixPrompt(scenePrompt, fix, template);
-                refs = Refs(c.Bytes, templateRef);
+                prompt = FixPrompt(scenePrompt, fix, drawTemplate, framed);
+                refs = Refs(c.Raw, drawRef);
             }
 
             // The best one: a passing picture first, then the highest score,
@@ -191,16 +214,16 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 post.DesignJson = JsonSerializer.Serialize(brief);
             }
             var words = TextFor(brief, brand);
-            var finished = _images.Finish(best.Bytes, template?.HasLogo != true, aspect, words, template?.Bytes);
+            var finished = _images.Finish(best.Raw, template?.HasLogo != true, aspect, words, template?.Bytes);
             if (!finished.Success) { Stop(run, AiRunStatus.Failed, finished.Error ?? "The logo couldn't be added."); return; }
 
             var image = new AiPostImage
             {
                 PostId = post.Id,
                 Bytes = finished.Bytes,
-                SourceBytes = best.Bytes,
+                SourceBytes = best.Raw,
                 ContentType = finished.ContentType,
-                Prompt = Clip(best.Prompt, 4000),
+                Prompt = Clip((framed ? PhotoMark : "") + best.Prompt, 4000),
             };
             await _repo.SavePostImageAsync(image);
             post.ImageKey = image.Key;
@@ -376,9 +399,11 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         }
 
         // Joud's fix: edit THIS picture (the first image), change only what she found.
-        private static string FixPrompt(string scenePrompt, string fix, AiTemplate? template) =>
+        private static string FixPrompt(string scenePrompt, string fix, AiTemplate? template, bool framed = false) =>
             "EDIT the first attached image (the current version of this post picture). Keep its composition, people, light and everything that is right; " +
             "change ONLY this: " + fix + "\n" +
+            (framed ? "The attached image is the bare photograph: the hospital's frame (logo, waves, contact bar) is laid over it afterwards. " +
+                "Fix only the photograph and keep it full bleed, with no frame, border, white margin, text or logo; ignore anything about the frame itself.\n" : "") +
             (template == null ? "" : "The second attached image is the hospital's template: the result must still match it exactly (layout, frame, colours, logo, its text), not cropped.\n") +
             "For reference, the full brief of the picture:\n" + scenePrompt;
 

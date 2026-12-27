@@ -61,10 +61,19 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         // WITHOUT the logo (JPEG), which is what she checks and edits; Finish
         // adds the logo (or not) to the chosen one.
         Task<AiImageResult> DrawAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, string aspect = "4:5", CancellationToken ct = default);
-        // text (optional) is written on before the logo goes on. template
-        // (when it brings its own logo and footer): its footer is laid back
-        // over the bottom so the contact bar stays sharp.
+        // text (optional) is written on before the logo goes on. template:
+        // one with a photo area is laid over the photo first (see Frame);
+        // when it brings its own logo, its footer is laid back over the
+        // bottom after the words so the contact bar stays sharp.
         AiImageResult Finish(byte[] drawn, bool addLogo, string aspect, AiImageText? text = null, byte[]? template = null);
+
+        // A template with a big white photo area: the image model then draws
+        // only the photograph (full bleed) and Frame lays the template over
+        // it, its photo area cut out, so the photo always fills it.
+        bool HasPhotoArea(byte[] template);
+        // The photo at the post size with the template on it (JPEG): what
+        // the post will look like, before the words.
+        AiImageResult Frame(byte[] photo, byte[] template, string aspect);
 
         // An uploaded template, decoded (so it is really an image) and shrunk
         // to fit 1350 px, in its own shape: nothing is cropped. JPEG.

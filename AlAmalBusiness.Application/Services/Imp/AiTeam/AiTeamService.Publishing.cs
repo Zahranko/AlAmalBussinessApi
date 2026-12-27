@@ -190,7 +190,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         };
 
         private static string ImagePrompt(AiPost post, IReadOnlyList<string> ownerNotes, AiTemplate? template, string aspect = "4:5", IReadOnlyList<string>? market = null, IReadOnlyList<string>? decisions = null,
-            AiTeamSettings? brand = null, AiStyleGuide? style = null)
+            AiTeamSettings? brand = null, AiStyleGuide? style = null, bool photoOnly = false)
         {
             AiDesignBrief? d = null;
             if (!string.IsNullOrEmpty(post.DesignJson))
@@ -209,13 +209,22 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             };
             // With a template the template comes first: the scene goes into its
             // photo area, and its own logo and text stay as they are.
-            var withTemplate = template == null ? "" :
+            // photoOnly: the template has a photo area and the server lays it
+            // over the photograph afterwards; the model draws the photo alone.
+            var framed = photoOnly && template != null;
+            var withTemplate = framed
+                ? "Draw ONLY the photograph for this post, full bleed: it must fill the whole image edge to edge, with no frame, border, " +
+                  "white margin, rounded panel, card, wave or graphic shape, and no logo or text. The hospital's own frame (its logo at the top left, " +
+                  "waves and a contact bar along the bottom third) is laid over the photo afterwards, so keep the main subject in the upper and middle " +
+                  "part, away from the top-left corner and the bottom third, and let the photo simply continue behind them.\n" +
+                  (string.IsNullOrWhiteSpace(template!.Notes) ? "" : $"Notes on the hospital's template (for mood and content only; it may be in Arabic): {template.Notes}\n")
+                : template == null ? "" :
                 $"The attached image is the hospital's post template (\"{template.Name}\"). Make the finished post IN THIS TEMPLATE: " +
                 "keep its layout, frame, shapes, colours" + (template.HasLogo ? " and the logo exactly where and as they are" : "") +
                 "; replace only its photo / placeholder area with the scene below, matching the light and colours to the template. " +
                 "Keep any text already in the template exactly as written; add no new text.\n" +
                 (string.IsNullOrWhiteSpace(template.Notes) ? "" : $"How to use this template (follow it; it may be in Arabic): {template.Notes}\n");
-            var corner = template?.HasLogo == true ? "" : "Keep the bottom-left corner calm and uncluttered (a logo goes there). ";
+            var corner = template?.HasLogo == true || framed ? "" : "Keep the bottom-left corner calm and uncluttered (a logo goes there). ";
             // The headline is written on afterwards by the server: leave it room.
             if (d is { ShowText: true } && !string.IsNullOrWhiteSpace(d.Headline))
                 corner += "Leave a calm, uncluttered area (soft background, sky, wall or out-of-focus space) across the top or the bottom third " +
@@ -232,12 +241,12 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 "Photographic style: a real editorial photograph, shot on a full-frame camera with a 50mm lens, natural window light, " +
                 "true-to-life skin texture, correct anatomy and hands, candid and authentic, shallow depth of field; " +
                 "not an illustration, not 3D, not CGI, not glossy or over-smoothed, no stock-photo cliché.\n" +
-                (template == null
+                (template == null || framed
                     ? "Rules: absolutely no text, letters, numbers, signs, logos or watermarks anywhere in the image. "
                     : "Rules: no new text, letters, numbers, signs, logos or watermarks beyond what the template already has. ") +
                 "People, if any, are dressed modestly and appropriately for Jordan; no recognisable patient faces " +
                 "(show hands, silhouettes, backs or soft focus instead); nothing graphic, no needles in skin, no blood, no nudity. " +
-                corner + ShapeText(aspect) + (template == null ? "." : ", the same shape as the template; show the whole template, cut nothing off.") +
+                corner + ShapeText(aspect) + (template == null || framed ? "." : ", the same shape as the template; show the whole template, cut nothing off.") +
                 // ريم's visual advice from the market: below the template,
                 // the owner's notes and the rules.
                 (market == null || market.Count == 0 ? "" :

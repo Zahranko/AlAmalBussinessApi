@@ -66,6 +66,33 @@ namespace AlAmalBusiness.Api.AiTeam
             }
         }
 
+        public bool HasPhotoArea(byte[] template)
+        {
+            try
+            {
+                return TemplateFrame.HasPhotoArea(template, Width, HeightFor(AspectOf(template)));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Couldn't read the template's photo area");
+                return false;
+            }
+        }
+
+        public AiImageResult Frame(byte[] photo, byte[] template, string aspect)
+        {
+            if (aspect is not ("4:5" or "1:1" or "16:9")) aspect = "4:5";
+            try
+            {
+                return new AiImageResult { Success = true, Bytes = Compose(photo, false, HeightFor(aspect), null, template), ContentType = "image/jpeg", Model = _model };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Couldn't put the template on the photo");
+                return new AiImageResult { Error = "The template couldn't be put on the picture.", Model = _model };
+            }
+        }
+
         public string AspectOf(byte[] image)
         {
             try
@@ -271,6 +298,12 @@ namespace AlAmalBusiness.Api.AiTeam
             var h = source.Height * scale;
             using (var src = SKImage.FromBitmap(source))
                 canvas.DrawImage(src, SKRect.Create((Width - w) / 2, (Height - h) / 2, w, h), sampling);
+
+            // A template with a photo area goes on over the photograph,
+            // exactly as uploaded, its photo area left open.
+            if (template != null)
+                using (var frame = TemplateFrame.Build(template, Width, Height))
+                    if (frame != null) TemplateFrame.Draw(canvas, frame);
 
             const float margin = 40, pad = 18, logoHeight = 130;
             var logoTop = Height - margin - logoHeight - pad * 2;

@@ -65,7 +65,7 @@ namespace AlAmalBusiness.Api.AiTeam
         }
 
         // The same cover-crop the drawn picture gets, so the two line up.
-        private static SKBitmap CoverCrop(SKBitmap source, int width, int height)
+        internal static SKBitmap CoverCrop(SKBitmap source, int width, int height)
         {
             var bmp = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
             using var canvas = new SKCanvas(bmp);
