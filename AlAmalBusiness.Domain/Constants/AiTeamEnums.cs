@@ -76,6 +76,8 @@ namespace AlAmalBusiness.Domain.Constants
         PublishFailed = 13,
         // The owner's note on جود's picture; the next picture follows it.
         ImageFeedback = 14,
+        // The owner changed the words written on the picture (2026-12-27).
+        ImageText = 15,
     }
 
     // What an analysis read. Stored as int: append, never reorder.

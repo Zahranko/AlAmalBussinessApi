@@ -1,5 +1,6 @@
 using AlAmalBusiness.Application.Services.Interface.AiTeam;
 using SkiaSharp;
+using SkiaSharp.HarfBuzz;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -90,12 +91,25 @@ namespace AlAmalBusiness.Api.AiTeam
             return done;
         }
 
-        public AiImageResult Finish(byte[] drawn, bool addLogo, string aspect)
+        public AiImageResult Finish(byte[] drawn, bool addLogo, string aspect, AiImageText? text = null)
         {
             if (aspect is not ("4:5" or "1:1" or "16:9")) aspect = "4:5";
+            if (string.IsNullOrWhiteSpace(text?.Headline)) text = null;
+            if (text != null)
+            {
+                try
+                {
+                    return new AiImageResult { Success = true, Bytes = Compose(drawn, addLogo, HeightFor(aspect), text), ContentType = "image/jpeg", Model = _model };
+                }
+                catch (Exception ex)
+                {
+                    // A missing HarfBuzz native library lands here: keep the picture, without words.
+                    _logger.LogError(ex, "Couldn't write the text on the AI image");
+                }
+            }
             try
             {
-                return new AiImageResult { Success = true, Bytes = Compose(drawn, addLogo, HeightFor(aspect)), ContentType = "image/jpeg", Model = _model };
+                return new AiImageResult { Success = true, Bytes = Compose(drawn, addLogo, HeightFor(aspect)), ContentType = "image/jpeg", Model = _model, TextSkipped = text != null };
             }
             catch (Exception ex)
             {
@@ -229,7 +243,7 @@ namespace AlAmalBusiness.Api.AiTeam
             return jpeg.ToArray();
         }
 
-        internal static byte[] Compose(byte[] picture, bool addLogo = true, int height = 1350)
+        internal static byte[] Compose(byte[] picture, bool addLogo = true, int height = 1350, AiImageText? text = null)
         {
             var Height = height;
             using var source = SKBitmap.Decode(picture) ?? throw new InvalidOperationException("The image model's picture could not be decoded.");
@@ -246,6 +260,10 @@ namespace AlAmalBusiness.Api.AiTeam
             using (var src = SKImage.FromBitmap(source))
                 canvas.DrawImage(src, SKRect.Create((Width - w) / 2, (Height - h) / 2, w, h), sampling);
 
+            const float margin = 40, pad = 18, logoHeight = 130;
+            var logoTop = Height - margin - logoHeight - pad * 2;
+            if (text != null) PostText.Draw(canvas, Width, Height, text, addLogo ? logoTop : Height - margin);
+
             if (!addLogo)
             {
                 using var plain = surface.Snapshot();
@@ -253,7 +271,6 @@ namespace AlAmalBusiness.Api.AiTeam
                 return plainJpeg.ToArray();
             }
 
-            const float margin = 40, pad = 18, logoHeight = 130;
             var logoWidth = logo.Width * (logoHeight / logo.Height);
             var plate = SKRect.Create(margin, Height - margin - logoHeight - pad * 2, logoWidth + pad * 2, logoHeight + pad * 2);
             using (var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 40), IsAntialias = true, MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 8) })

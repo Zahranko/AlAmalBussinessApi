@@ -214,6 +214,10 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 "Keep any text already in the template exactly as written; add no new text.\n" +
                 (string.IsNullOrWhiteSpace(template.Notes) ? "" : $"How to use this template (follow it; it may be in Arabic): {template.Notes}\n");
             var corner = template?.HasLogo == true ? "" : "Keep the bottom-left corner calm and uncluttered (a logo goes there). ";
+            // The headline is written on afterwards by the server: leave it room.
+            if (d is { ShowText: true } && !string.IsNullOrWhiteSpace(d.Headline))
+                corner += "Leave a calm, uncluttered area (soft background, sky, wall or out-of-focus space) across the top or the bottom third " +
+                    "where a short headline will be placed afterwards; do NOT write it or any other text yourself. ";
             return
                 withTemplate +
                 "A high-quality, realistic photograph for a social media post by Al Amal Hospital, " +

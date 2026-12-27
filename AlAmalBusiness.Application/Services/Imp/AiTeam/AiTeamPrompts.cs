@@ -128,6 +128,10 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             "4. THE MARKETING LEAD'S NOTES (when listed): every note is clearly done. A note not followed is a fail.\n" +
             "5. RULES: people dressed modestly for Jordan; no recognisable patient faces; nothing graphic, no needles in skin, no blood, no nudity.\n" +
             "6. FIT: it shows the scene asked for and suits the post's topic.\n" +
+            "The post's headline is written on the picture AFTERWARDS by the server (not by the image model), with a soft shade behind it. " +
+            "textPlace = where on THIS picture it should go so it covers no face, no hands, no main subject and none of the template's own text, " +
+            "frame or logo: top, middle or bottom (the bottom-left corner holds the hospital logo); " +
+            "textTone = light (white words, for a darker or busy area) or dark (navy words, for a light, calm area).\n" +
             "Fields: pass = true only if there is no real problem left; score 1-10 (10 = ready to post); " +
             "problems = each problem found, short, written in Arabic for the team (empty if none); " +
             "fix = when it does not pass, ONE precise editing instruction in English for the image model to correct THIS picture " +
@@ -308,9 +312,11 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             "score": { "type": "integer" },
             "problems": { "type": "array", "items": { "type": "string" } },
             "fix": { "type": "string" },
+            "textPlace": { "type": "string", "enum": ["top", "middle", "bottom"] },
+            "textTone": { "type": "string", "enum": ["light", "dark"] },
             "message": { "type": "string" }
           },
-          "required": ["pass", "score", "problems", "fix", "message"],
+          "required": ["pass", "score", "problems", "fix", "textPlace", "textTone", "message"],
           "additionalProperties": false
         }
         """;

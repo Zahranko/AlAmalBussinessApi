@@ -193,6 +193,35 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
         public string Palette { get; set; } = "brand";
         public string ImageIdea { get; set; } = string.Empty;
         public string Badge { get; set; } = string.Empty;
+
+        // The words on the picture (2026-12-27): badge, headline and subline
+        // are written on it by the server. ShowText = false leaves it bare.
+        // TextPlace / TextTone are the owner's choice: auto (Joud decides),
+        // or top|middle|bottom and light|dark. AutoPlace / AutoTone are what
+        // Joud picked when she last looked at the picture.
+        public bool ShowText { get; set; } = true;
+        public string TextPlace { get; set; } = "auto";
+        public string TextTone { get; set; } = "auto";
+        public string? AutoPlace { get; set; }
+        public string? AutoTone { get; set; }
+    }
+
+    // POST posts/{id}/image-text: the owner changes the words on the picture.
+    // It is redrawn from the picture kept without its logo: no new picture,
+    // nothing spent. Null = keep.
+    public class AiImageTextDTO
+    {
+        [System.ComponentModel.DataAnnotations.MaxLength(80)]
+        public string? Headline { get; set; }
+        [System.ComponentModel.DataAnnotations.MaxLength(160)]
+        public string? Subline { get; set; }
+        [System.ComponentModel.DataAnnotations.MaxLength(24)]
+        public string? Badge { get; set; }
+        public bool? ShowText { get; set; }
+        // auto | top | middle | bottom
+        public string? Place { get; set; }
+        // auto | light | dark
+        public string? Tone { get; set; }
     }
 
     public class AiPostResponse : AiPostListItem

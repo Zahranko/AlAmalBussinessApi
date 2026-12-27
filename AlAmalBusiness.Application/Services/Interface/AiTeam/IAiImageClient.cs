@@ -14,6 +14,22 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         public string ContentType { get; set; } = "image/jpeg";
         public string Model { get; set; } = string.Empty;
         public decimal CostUsd { get; set; }
+        // Finish with text: the words couldn't be drawn, the picture has none.
+        public bool TextSkipped { get; set; }
+    }
+
+    // The words the server writes on a post picture (added 2026-12-27): the
+    // image model can't write Arabic, so it draws none and Skia + HarfBuzz
+    // write these, shaped properly, in the hospital's font (Tajawal).
+    public class AiImageText
+    {
+        public string Headline { get; set; } = string.Empty;
+        public string? Subline { get; set; }
+        public string? Badge { get; set; }
+        // top | middle | bottom: where on the picture (جود picks it by looking).
+        public string Place { get; set; } = "bottom";
+        // light = white words on a dark shade, dark = navy words on a light one.
+        public string Tone { get; set; } = "light";
     }
 
     // A picture sent along with the prompt (a template, the logo).
@@ -41,7 +57,8 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         // WITHOUT the logo (JPEG), which is what she checks and edits; Finish
         // adds the logo (or not) to the chosen one.
         Task<AiImageResult> DrawAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, string aspect = "4:5", CancellationToken ct = default);
-        AiImageResult Finish(byte[] drawn, bool addLogo, string aspect);
+        // text (optional) is written on before the logo goes on.
+        AiImageResult Finish(byte[] drawn, bool addLogo, string aspect, AiImageText? text = null);
 
         // An uploaded template, decoded (so it is really an image) and shrunk
         // to fit 1350 px, in its own shape: nothing is cropped. JPEG.

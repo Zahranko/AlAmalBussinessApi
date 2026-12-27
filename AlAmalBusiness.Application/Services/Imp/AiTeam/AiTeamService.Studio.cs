@@ -45,6 +45,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             public List<string> Problems { get; set; } = new();
             public string? Message { get; set; }
             public bool Checked { get; set; }
+            public string? TextPlace { get; set; }
+            public string? TextTone { get; set; }
         }
 
         public async Task<AiTeamResult<AiPostResponse>> MakeImageAsync(int id, string? note = null, string? userId = null, int? templateId = null)
@@ -178,7 +180,16 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 .ThenByDescending(p => p.i)
                 .First().x;
 
-            var finished = _images.Finish(best.Bytes, template?.HasLogo != true, aspect);
+            // The words go on now, where Joud saw room for them on this picture.
+            var brief = Brief(post);
+            if (brief != null && best.Checked)
+            {
+                brief.AutoPlace = best.TextPlace;
+                brief.AutoTone = best.TextTone;
+                post.DesignJson = JsonSerializer.Serialize(brief);
+            }
+            var words = TextFor(brief);
+            var finished = _images.Finish(best.Bytes, template?.HasLogo != true, aspect, words);
             if (!finished.Success) { Stop(run, AiRunStatus.Failed, finished.Error ?? "The logo couldn't be added."); return; }
 
             var image = new AiPostImage
@@ -198,7 +209,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 PostId = post.Id,
                 Kind = AiPostEventKind.Image,
                 Member = AiMember.Designer,
-                Text = StudioReport(candidates, best, job.Note != null, editFrom != null, stopNote),
+                Text = StudioReport(candidates, best, job.Note != null, editFrom != null, stopNote) + WordsNote(words, finished.TextSkipped),
             });
             run.IdeasCreated = candidates.Count;
             run.Status = AiRunStatus.Done;
@@ -247,6 +258,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             c.Score = j.TryGetProperty("score", out var s) && s.TryGetInt32(out var n) ? Math.Clamp(n, 1, 10) : 5;
             c.Problems = Lines(j, "problems", 6);
             c.Message = Clip(Str(j, "message"), 300);
+            c.TextPlace = Str(j, "textPlace") is "top" or "middle" or "bottom" ? Str(j, "textPlace") : null;
+            c.TextTone = Str(j, "textTone") is "light" or "dark" ? Str(j, "textTone") : null;
             var fix = Clip(Str(j, "fix"), 1500);
             if (c.Pass) return null;
             if (fix.Length == 0) fix = c.Problems.Count > 0 ? "Fix these problems: " + string.Join("; ", c.Problems) : "";
@@ -259,6 +272,86 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             if (picture != null) refs.Add(new AiImageInput { Bytes = picture, ContentType = "image/jpeg" });
             if (template != null) refs.Add(template);
             return refs;
+        }
+
+        private static AiDesignBrief? Brief(AiPost post)
+        {
+            if (string.IsNullOrEmpty(post.DesignJson)) return null;
+            try { return JsonSerializer.Deserialize<AiDesignBrief>(post.DesignJson); }
+            catch (JsonException) { return null; }
+        }
+
+        // The words for the picture: the owner's place/tone, else Joud's
+        // pick, else the bottom in white (the shade makes it read anywhere).
+        private static AiImageText? TextFor(AiDesignBrief? d)
+        {
+            if (d is not { ShowText: true } || string.IsNullOrWhiteSpace(d.Headline)) return null;
+            return new AiImageText
+            {
+                Headline = d.Headline,
+                Subline = d.Subline,
+                Badge = d.Badge,
+                Place = d.TextPlace is "top" or "middle" or "bottom" ? d.TextPlace : d.AutoPlace ?? "bottom",
+                Tone = d.TextTone is "light" or "dark" ? d.TextTone : d.AutoTone ?? "light",
+            };
+        }
+
+        private static string WordsNote(AiImageText? words, bool skipped) =>
+            words == null ? "" :
+            skipped ? "\nلم أستطع كتابة العنوان على الصورة هذه المرة." :
+            $"\nوكتبتُ عليها: «{words.Headline}».";
+
+        // The owner changes the words on the picture: redrawn from the copy
+        // kept without its logo, so no new picture and nothing spent.
+        public async Task<AiTeamResult<AiPostResponse>> SetImageTextAsync(int id, AiImageTextDTO dto, string? userId)
+        {
+            var post = await _repo.GetPostForUpdateAsync(id);
+            if (post == null) return AiTeamResult<AiPostResponse>.Missing();
+            if (post.Status != AiPostStatus.Ready) return AiTeamResult<AiPostResponse>.Fail("Only a finished post that isn't scheduled or published can change its picture.");
+            var live = await _repo.GetLatestImageRunAsync(id);
+            if (live != null && runIsLive(live)) return AiTeamResult<AiPostResponse>.Fail("Joud is still working on this picture.");
+            if (dto.Place != null && dto.Place is not ("auto" or "top" or "middle" or "bottom")) return AiTeamResult<AiPostResponse>.Fail("Place is auto, top, middle or bottom.");
+            if (dto.Tone != null && dto.Tone is not ("auto" or "light" or "dark")) return AiTeamResult<AiPostResponse>.Fail("Colour is auto, light or dark.");
+            var current = post.ImageKey == null ? null : await _repo.GetPostImageAsync(post.ImageKey.Value);
+            if (current?.SourceBytes == null)
+                return AiTeamResult<AiPostResponse>.Fail("This picture was made before words could be added. Ask Joud for a new picture first.");
+
+            var brief = Brief(post) ?? new AiDesignBrief { ImageIdea = post.Idea };
+            if (dto.Headline != null) brief.Headline = dto.Headline.Trim();
+            if (dto.Subline != null) brief.Subline = dto.Subline.Trim();
+            if (dto.Badge != null) brief.Badge = dto.Badge.Trim();
+            if (dto.ShowText != null) brief.ShowText = dto.ShowText.Value;
+            if (dto.Place != null) brief.TextPlace = dto.Place;
+            if (dto.Tone != null) brief.TextTone = dto.Tone;
+            if (brief.ShowText && string.IsNullOrWhiteSpace(brief.Headline)) return AiTeamResult<AiPostResponse>.Fail("Write a headline, or turn the words off.");
+
+            var template = post.TemplateId == null ? null : await _repo.GetTemplateAsync(post.TemplateId.Value);
+            var words = TextFor(brief);
+            var finished = _images.Finish(current.SourceBytes, template?.HasLogo != true, _images.AspectOf(current.SourceBytes), words);
+            if (!finished.Success) return AiTeamResult<AiPostResponse>.Fail(finished.Error ?? "The picture couldn't be redrawn.");
+            if (finished.TextSkipped) return AiTeamResult<AiPostResponse>.Fail("The words couldn't be written on the picture (server text library). The picture is unchanged.");
+
+            var image = new AiPostImage
+            {
+                PostId = post.Id,
+                Bytes = finished.Bytes,
+                SourceBytes = current.SourceBytes,
+                ContentType = finished.ContentType,
+                Prompt = current.Prompt,
+            };
+            await _repo.SavePostImageAsync(image);
+            post.ImageKey = image.Key;
+            post.DesignJson = JsonSerializer.Serialize(brief);
+            post.UpdatedAt = AppClock.Now;
+            await _repo.SaveChangesAsync();
+            await _repo.AddEventAsync(new AiPostEvent
+            {
+                PostId = post.Id,
+                Kind = AiPostEventKind.ImageText,
+                ActorId = userId,
+                Text = words == null ? "أزلتُ الكتابة عن الصورة." : $"غيّرتُ الكتابة على الصورة: «{words.Headline}»" + (string.IsNullOrWhiteSpace(words.Subline) ? "" : $" — {words.Subline}"),
+            });
+            return AiTeamResult<AiPostResponse>.Ok((await GetPostAsync(post.Id))!);
         }
 
         private static string DesignIdea(AiPost post)
