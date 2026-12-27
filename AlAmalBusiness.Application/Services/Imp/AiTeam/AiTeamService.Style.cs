@@ -196,7 +196,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         {
             var settings = await _repo.GetSettingsAsync();
             var guide = await LatestStyleGuideAsync();
-            var sb = new StringBuilder("\n\n").Append(BrandAr(settings));
+            var sb = new StringBuilder("\n\n").Append(BrandAr(settings)).AppendLine(HouseStyleAr);
             if (guide?.ForJoud.Count > 0)
                 sb.AppendLine("دروس ريم لكِ من أنجح صور السوق (طبّقيها بما يناسب هويتنا، دون تقليد أحد):\n- " + string.Join("\n- ", guide.ForJoud));
             return sb.ToString();

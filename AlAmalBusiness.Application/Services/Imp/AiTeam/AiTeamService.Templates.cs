@@ -69,10 +69,16 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             if (string.IsNullOrEmpty(name)) return AiTeamResult<AiTemplateResponse>.Fail("Give the template a name.");
             if (string.IsNullOrEmpty(brief)) return AiTeamResult<AiTemplateResponse>.Fail("Tell Joud what the template should look like.");
 
-            var prompt = TemplateCreatePrompt(brief) + "\n" + BrandEn(await _repo.GetSettingsAsync());
-            // The logo goes in as a picture so the design matches its colours;
-            // the server then puts the real logo on, so it is never redrawn.
-            var made = await MakeTemplateImageAsync(prompt, [_images.Logo], addLogo: true);
+            // The hospital's own templates go in as the house style, the logo
+            // for its colours; the server then puts the real logo on, top
+            // left, so it is never redrawn.
+            var house = await HouseTemplatesAsync(null);
+            var posts = _images.HouseExamples;
+            var prompt = TemplateCreatePrompt(brief, house.Count, posts.Count) + "\n" + BrandEn(await _repo.GetSettingsAsync());
+            var refs = new List<AiImageInput> { _images.Logo };
+            refs.AddRange(house);
+            refs.AddRange(posts);
+            var made = await MakeTemplateImageAsync(prompt, refs);
             if (!made.Success) return AiTeamResult<AiTemplateResponse>.Fail(made.Error!);
 
             var template = new AiTemplate
@@ -99,9 +105,10 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             if (string.IsNullOrEmpty(note)) return AiTeamResult<AiTemplateResponse>.Fail("Tell Joud what to improve.");
 
             var prompt = TemplateEnhancePrompt(source, note, _images.AspectOf(source.Bytes)) + "\n" + BrandEn(await _repo.GetSettingsAsync());
-            var refs = new List<AiImageInput> { new() { Bytes = source.Bytes, ContentType = source.ContentType } };
-            // A template without the logo gets the real one added afterwards.
-            var made = await MakeTemplateImageAsync(prompt, refs, addLogo: !source.HasLogo, aspect: _images.AspectOf(source.Bytes));
+            var refs = new List<AiImageInput> { new() { Bytes = source.Bytes, ContentType = source.ContentType }, _images.Logo };
+            refs.AddRange(_images.HouseExamples);
+            // The real logo goes on afterwards, top left, whatever the source had.
+            var made = await MakeTemplateImageAsync(prompt, refs, _images.AspectOf(source.Bytes));
             if (!made.Success) return AiTeamResult<AiTemplateResponse>.Fail(made.Error!);
 
             var template = new AiTemplate
@@ -150,7 +157,25 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             return AiTeamResult<bool>.Ok(true);
         }
 
-        private async Task<AiImageResult> MakeTemplateImageAsync(string prompt, IReadOnlyList<AiImageInput> refs, bool addLogo, string aspect = "4:5")
+        // Up to two of the hospital's own (uploaded) templates, the default
+        // first: the house style a new design follows.
+        private async Task<List<AiImageInput>> HouseTemplatesAsync(int? except)
+        {
+            var rows = (await _repo.GetTemplatesAsync())
+                .Where(r => r.IsActive && r.Source == AiTemplateSource.Uploaded && r.Id != except)
+                .OrderByDescending(r => r.IsDefault).ThenByDescending(r => r.PostCount).ThenByDescending(r => r.CreatedAt)
+                .Take(2)
+                .ToList();
+            var refs = new List<AiImageInput>();
+            foreach (var r in rows)
+            {
+                var t = await _repo.GetTemplateAsync(r.Id);
+                if (t != null) refs.Add(new AiImageInput { Bytes = t.Bytes, ContentType = t.ContentType });
+            }
+            return refs;
+        }
+
+        private async Task<AiImageResult> MakeTemplateImageAsync(string prompt, IReadOnlyList<AiImageInput> refs, string aspect = "4:5")
         {
             if (!_images.IsEnabled)
                 return new AiImageResult { Error = "Joud can't make images yet: no Gemini API key is set (Gemini:ApiKey)." };
@@ -158,16 +183,18 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             if (await _repo.SpentSinceAsync(MonthStart) >= settings.MonthlyBudgetUsd)
                 return new AiImageResult { Error = $"This month's AI budget ({settings.MonthlyBudgetUsd:0.00} USD) is used up." };
 
-            var result = await _images.GenerateAsync(prompt, refs, addLogo, aspect);
+            var drawn = await _images.DrawAsync(prompt, refs, aspect);
             await _repo.AddUsageAsync(new AiUsage
             {
                 Member = AiMember.Designer,
-                Model = result.Model,
+                Model = drawn.Model,
                 Task = "template",
-                CostUsd = result.CostUsd,
-                Failed = !result.Success,
+                CostUsd = drawn.CostUsd,
+                Failed = !drawn.Success,
             });
-            if (!result.Success) result.Error ??= "Joud couldn't make the template. Try again.";
+            if (!drawn.Success) { drawn.Error ??= "Joud couldn't make the template. Try again."; return drawn; }
+            var result = _images.PlaceLogo(drawn.Bytes, aspect);
+            result.CostUsd = drawn.CostUsd;
             return result;
         }
 
@@ -199,30 +226,45 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             return string.IsNullOrEmpty(v) ? null : Clip(v, max);
         }
 
-        // A new design. The logo is attached for its colours only; words are
-        // left out (the post's words are the caption's job, and image models
-        // misspell Arabic), and the bottom-left stays free for the real logo.
-        private static string TemplateCreatePrompt(string brief) =>
+        // What every template must leave for the server: the photo area
+        // plain white (the post's photo is laid in there, full bleed), the
+        // top-left corner free for the real logo, and no words drawn.
+        private const string TemplateRules =
+            "Rules: do NOT draw the logo or any version of it; leave the top-left corner (about the top 18% of the height and the left 40% of the width) " +
+            "plain white for the real logo, which is put there afterwards. The photo area must be left PLAIN FLAT WHITE (#FFFFFF), with no placeholder " +
+            "photo, pattern, texture or gradient inside it: each post's photograph is placed into it later, full bleed. " +
+            "No words, letters or numbers anywhere (no fake phone numbers or addresses). Nothing graphic; modest and appropriate for Jordan.\n";
+
+        // A new design: the hospital's look (its own templates, if there are
+        // any) with the owner's description.
+        private static string TemplateCreatePrompt(string brief, int houseCount, int postCount) =>
             "Design a reusable social media post TEMPLATE, vertical 4:5 (1080x1350), for Al Amal Hospital, " +
-            "a women's and maternity hospital in Amman, Jordan. The attached image is the hospital's logo: " +
-            "take the brand colours from it, but do not draw the logo itself anywhere.\n" +
-            "The template is a branded layout every post will reuse: one large photo area (fill it with a soft, " +
-            "tasteful placeholder photo that suits a women's hospital, no recognisable faces), clean decorative brand " +
-            "shapes or a frame, and calm empty bands where a headline would sit. Modern, elegant, premium, warm and caring; " +
-            "lots of breathing room; not cluttered, not clip-art.\n" +
-            "Rules: no words, letters or numbers anywhere. Leave the bottom-left corner empty (the logo is added there). " +
-            "Nothing graphic, modest and appropriate for Jordan.\n" +
+            "a women's and maternity hospital in Amman, Jordan. The first attached image is the hospital's logo: " +
+            "take the brand colours from it.\n" +
+            HouseColours + "\n" +
+            (houseCount == 0 ? "" :
+                $"The other attached image{(houseCount > 1 ? "s are" : " is")} the hospital's own post template{(houseCount > 1 ? "s" : "")}: that is the house style. " +
+                "Make the new template clearly part of the same family (the same kind of flowing brand shapes, colours, finish and quality), " +
+                "a fresh variation following the description below, not a copy.\n") +
+            (postCount == 0 ? "" :
+                $"The last {postCount} attached images are the hospital's own past posts: study their colours, glow, shapes and finish " +
+                "and make the template feel like them. Their words, logo, badge and photos are not to be copied; the template has none.\n") +
+            "The template is the frame every post will reuse: one large photo area, elegant brand shapes (for example flowing waves or " +
+            "curved bands in the brand colours along one edge), and a calm band along the bottom where contact details can go. " +
+            "Modern, premium, warm and caring; clean, crisp vector-like shapes with smooth edges; lots of breathing room; not cluttered, not clip-art.\n" +
+            TemplateRules +
             $"The owner's description (follow it; it may be in Arabic): {brief}";
 
         private static string TemplateEnhancePrompt(AiTemplate source, string note, string aspect) =>
-            "The attached image is a social media post template of Al Amal Hospital, a women's and maternity hospital " +
-            $"in Amman, Jordan. Make an improved version of this same template, in the same shape ({aspect}); keep the whole design in frame.\n" +
-            "Keep its idea, layout and brand colours unless the note below says otherwise, and make it look more " +
-            "polished and professional.\n" +
-            (source.HasLogo
-                ? "Keep the hospital logo exactly as it is and where it is; do not redraw or change it.\n"
-                : "Leave the bottom-left corner empty (the logo is added there afterwards).\n") +
-            "Keep any text already in it exactly as written, or leave it out; add no new words. Nothing graphic.\n" +
+            "The first attached image is a social media post template of Al Amal Hospital, a women's and maternity hospital " +
+            $"in Amman, Jordan. Make an improved version of this same template, in the same shape ({aspect}); keep the whole design in frame. " +
+            "The second attached image is the hospital's logo, for its colours; any after it are the hospital's own past posts, " +
+            "for the house colours and finish only (copy none of their words, logo or photos).\n" +
+            HouseColours + "\n" +
+            "Keep its idea, layout and brand shapes unless the note below says otherwise, and make it look more polished and professional.\n" +
+            "If it has a logo, leave it out of the new version (its place stays plain white); if it has a photo, replace it with plain white. " +
+            "Keep any text already in it exactly as written, or leave it out; add no new words.\n" +
+            TemplateRules +
             (string.IsNullOrWhiteSpace(source.Notes) ? "" : $"How the template is used: {source.Notes}\n") +
             $"The marketing lead's note (follow it exactly; it may be in Arabic): {note}";
     }

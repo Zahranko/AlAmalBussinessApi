@@ -272,6 +272,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 ? "The marketing lead's notes: none."
                 : "The marketing lead's notes (the last matters most):\n" + string.Join("\n", notes.Select((n, i) => $"{i + 1}. {n}")));
             text.AppendLine("Brand: " + BrandEn(brand));
+            text.AppendLine(HouseStyleEn);
             if (StyleEn(style) is { Length: > 0 } styleLine) text.AppendLine(styleLine.Trim());
             var images = new List<AiImageInput> { new() { Bytes = c.Bytes, ContentType = "image/jpeg" } };
             if (templateRef != null) images.Add(templateRef);

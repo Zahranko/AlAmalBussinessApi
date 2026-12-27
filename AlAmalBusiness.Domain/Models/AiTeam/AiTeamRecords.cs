@@ -68,8 +68,8 @@ namespace AlAmalBusiness.Domain.Models.AiTeam
         // The hospital's brand for جود (added 2026-12-27): three colours as
         // #RRGGBB (defaults are the logo's deep and sky blue, plus a warm
         // cream for backgrounds) and free-text rules for how posts look.
-        public string BrandPrimary { get; set; } = "#00557A";
-        public string BrandSecondary { get; set; } = "#1B9BD7";
+        public string BrandPrimary { get; set; } = "#004A87";
+        public string BrandSecondary { get; set; } = "#00A1E1";
         public string BrandAccent { get; set; } = "#F6EFE8";
         public string BrandGuide { get; set; } = DefaultBrandGuide;
         public DateTime UpdatedAt { get; set; } = AppClock.Now;

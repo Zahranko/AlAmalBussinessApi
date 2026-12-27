@@ -237,6 +237,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 $"Topic of the post: {post.Title} ({post.Procedure}).\n" +
                 $"Colours and mood: {palette}; natural soft light, warm, caring, professional, clean composition.\n" +
                 (brand == null ? "" : BrandEn(brand) + "\n") +
+                HouseStyleEn + "\n" +
                 // Against the "AI look" the owner complained about.
                 "Photographic style: a real editorial photograph, shot on a full-frame camera with a 50mm lens, natural window light, " +
                 "true-to-life skin texture, correct anatomy and hands, candid and authentic, shallow depth of field; " +

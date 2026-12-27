@@ -67,6 +67,10 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         // bottom after the words so the contact bar stays sharp.
         AiImageResult Finish(byte[] drawn, bool addLogo, string aspect, AiImageText? text = null, byte[]? template = null);
 
+        // A new template's logo: the real one, top left (as on the hospital's
+        // own templates), never drawn by the model. JPEG at the post size.
+        AiImageResult PlaceLogo(byte[] picture, string aspect);
+
         // A template with a big white photo area: the image model then draws
         // only the photograph (full bleed) and Frame lays the template over
         // it, its photo area cut out, so the photo always fills it.
@@ -88,6 +92,8 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
 
         // The hospital logo (PNG), to show a model what it looks like.
         AiImageInput Logo { get; }
+        // The hospital's own past posts (JPEG, ~526 px): the house look.
+        IReadOnlyList<AiImageInput> HouseExamples { get; }
 
         // The public link Meta downloads a post image from when publishing.
         string PublicUrl(Guid key);

@@ -53,6 +53,26 @@ namespace AlAmalBusiness.Api.AiTeam
 
         public AiImageInput Logo => new() { Bytes = LogoBytes.Value, ContentType = "image/png" };
 
+        public IReadOnlyList<AiImageInput> HouseExamples => HouseBytes.Value
+            .Select(b => new AiImageInput { Bytes = b, ContentType = "image/jpeg" }).ToList();
+
+        // Every embedded AiTeam.house.*.jpg, in name order.
+        private static readonly Lazy<List<byte[]>> HouseBytes = new(() =>
+        {
+            var asm = typeof(GeminiImageClient).Assembly;
+            return asm.GetManifestResourceNames()
+                .Where(n => n.StartsWith("AiTeam.house.", StringComparison.Ordinal) && n.EndsWith(".jpg", StringComparison.Ordinal))
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .Select(n =>
+                {
+                    using var s = asm.GetManifestResourceStream(n)!;
+                    using var ms = new MemoryStream();
+                    s.CopyTo(ms);
+                    return ms.ToArray();
+                })
+                .ToList();
+        });
+
         public AiImageResult Prepare(byte[] upload)
         {
             try
@@ -64,6 +84,78 @@ namespace AlAmalBusiness.Api.AiTeam
                 _logger.LogWarning(ex, "Uploaded template unreadable");
                 return new AiImageResult { Error = "That file isn't a picture the server can read. Use a JPG or PNG." };
             }
+        }
+
+        public AiImageResult PlaceLogo(byte[] picture, string aspect)
+        {
+            if (aspect is not ("4:5" or "1:1" or "16:9")) aspect = "4:5";
+            try
+            {
+                return new AiImageResult { Success = true, Bytes = WithLogoTopLeft(picture, HeightFor(aspect)), ContentType = "image/jpeg", Model = _model };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Couldn't put the logo on the template");
+                return new AiImageResult { Error = "The template was made but the logo couldn't be added.", Model = _model };
+            }
+        }
+
+        // A template's logo: the real one, top left, at its own size, as the
+        // hospital's own templates have it. Straight on a light background;
+        // on a dark or busy one, on a soft white plate so it still reads.
+        internal static byte[] WithLogoTopLeft(byte[] picture, int height)
+        {
+            using var source = SKBitmap.Decode(picture) ?? throw new InvalidOperationException("The picture could not be decoded.");
+            using var logo = SKBitmap.Decode(LogoBytes.Value) ?? throw new InvalidOperationException("The logo could not be decoded.");
+            using var surface = SKSurface.Create(new SKImageInfo(Width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+            var canvas = surface.Canvas;
+            canvas.Clear(SKColors.White);
+            var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
+            var scale = Math.Max((float)Width / source.Width, (float)height / source.Height);
+            var w = source.Width * scale;
+            var h = source.Height * scale;
+            using (var src = SKImage.FromBitmap(source))
+                canvas.DrawImage(src, SKRect.Create((Width - w) / 2, (height - h) / 2, w, h), sampling);
+
+            // About 30% of the width, as on the hospital's template.
+            var logoWidth = Width * 0.3f;
+            var logoHeight = logo.Height * (logoWidth / logo.Width);
+            var box = SKRect.Create(50, 44, logoWidth, logoHeight);
+            if (!LightBehind(surface, SKRectI.Round(SKRect.Inflate(box, 12, 12))))
+            {
+                const float pad = 16;
+                var plate = SKRect.Inflate(box, pad, pad);
+                using var white = new SKPaint { Color = new SKColor(255, 255, 255, 248), IsAntialias = true };
+                canvas.DrawRoundRect(plate, 22, 22, white);
+            }
+            using (var logoImage = SKImage.FromBitmap(logo))
+                canvas.DrawImage(logoImage, box, sampling);
+
+            using var image = surface.Snapshot();
+            using var jpeg = image.Encode(SKEncodedImageFormat.Jpeg, 92);
+            return jpeg.ToArray();
+        }
+
+        // Light and calm enough for the navy and grey logo: bright on
+        // average and without much going on.
+        private static bool LightBehind(SKSurface surface, SKRectI area)
+        {
+            area.Intersect(SKRectI.Create(0, 0, surface.Canvas.DeviceClipBounds.Width, surface.Canvas.DeviceClipBounds.Height));
+            if (area.IsEmpty) return true;
+            using var bmp = new SKBitmap(new SKImageInfo(area.Width, area.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+            if (!surface.ReadPixels(bmp.Info, bmp.GetPixels(), bmp.RowBytes, area.Left, area.Top)) return true;
+            var px = bmp.GetPixelSpan();
+            double sum = 0, sq = 0; var n = 0;
+            for (var y = 0; y < bmp.Height; y += 2)
+                for (var x = 0; x < bmp.Width; x += 2)
+                {
+                    var o = y * bmp.RowBytes + x * 4;
+                    var l = 0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2];
+                    sum += l; sq += l * l; n++;
+                }
+            var mean = sum / n;
+            var sd = Math.Sqrt(Math.Max(0, sq / n - mean * mean));
+            return mean >= 215 && sd <= 22;
         }
 
         public bool HasPhotoArea(byte[] template)
@@ -305,7 +397,7 @@ namespace AlAmalBusiness.Api.AiTeam
                 using (var frame = TemplateFrame.Build(template, Width, Height))
                     if (frame != null) TemplateFrame.Draw(canvas, frame);
 
-            const float margin = 40, pad = 18, logoHeight = 130;
+            const float margin = 40, pad = 18, logoHeight = 92;
             var logoTop = Height - margin - logoHeight - pad * 2;
             // No plate means the template brings the logo, and with it its own
             // footer (the contact bar with phone, address, website) along the

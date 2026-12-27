@@ -44,8 +44,10 @@
     </ItemGroup>
 
     <ItemGroup>
-      <!-- The logo جود puts on every AI team post image (GeminiImageClient). -->
+      <!-- The logo جود puts on every AI team post image (GeminiImageClient): the full logo, mark and name, 296x92. -->
       <EmbeddedResource Include="AiTeam\Assets\logo.png" LogicalName="AiTeam.logo.png" />
+      <!-- The hospital's own past posts: the house look جود studies (colours, layout, ideas). -->
+      <EmbeddedResource Include="AiTeam\Assets\house\*.jpg" LogicalName="AiTeam.house.%(Filename).jpg" />
       <EmbeddedResource Include="AiTeam\Assets\Tajawal-ExtraBold.ttf" LogicalName="AiTeam.Tajawal-ExtraBold.ttf" />
       <EmbeddedResource Include="AiTeam\Assets\Tajawal-Medium.ttf" LogicalName="AiTeam.Tajawal-Medium.ttf" />
     </ItemGroup>

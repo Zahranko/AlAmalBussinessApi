@@ -361,7 +361,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             var playbook = await LatestPlaybookAsync();
             var copy = await Run(AiMember.Copywriter, "caption", post.Id, AiTeamPrompts.Copywriter, brief + PlaybookFor(playbook, AiMember.Copywriter) + await DecisionsForAsync(AiMember.Copywriter), AiTeamPrompts.CopySchema, 2500, "low");
             if (copy.Error != null) return AiTeamResult<AiPostResponse>.Fail(copy.Error);
-            var design = await Run(AiMember.Designer, "design", post.Id, AiTeamPrompts.Designer, brief + PlaybookFor(playbook, AiMember.Designer) + await JoudContextAsync() + await DecisionsForAsync(AiMember.Designer), AiTeamPrompts.DesignSchema, 2000, "low");
+            var design = await Run(AiMember.Designer, "design", post.Id, AiTeamPrompts.Designer, brief + PlaybookFor(playbook, AiMember.Designer) + await JoudContextAsync() + await DecisionsForAsync(AiMember.Designer), AiTeamPrompts.DesignSchema, 2000, "low",
+                images: _images.HouseExamples);
             if (design.Error != null)
             {
                 await _repo.AddUsageAsync(copy.Usage!);
