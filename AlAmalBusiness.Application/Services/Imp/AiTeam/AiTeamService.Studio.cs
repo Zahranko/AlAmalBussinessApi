@@ -191,7 +191,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 post.DesignJson = JsonSerializer.Serialize(brief);
             }
             var words = TextFor(brief, brand);
-            var finished = _images.Finish(best.Bytes, template?.HasLogo != true, aspect, words);
+            var finished = _images.Finish(best.Bytes, template?.HasLogo != true, aspect, words, template?.Bytes);
             if (!finished.Success) { Stop(run, AiRunStatus.Failed, finished.Error ?? "The logo couldn't be added."); return; }
 
             var image = new AiPostImage
@@ -334,7 +334,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
 
             var template = post.TemplateId == null ? null : await _repo.GetTemplateAsync(post.TemplateId.Value);
             var words = TextFor(brief, await _repo.GetSettingsAsync());
-            var finished = _images.Finish(current.SourceBytes, template?.HasLogo != true, _images.AspectOf(current.SourceBytes), words);
+            var finished = _images.Finish(current.SourceBytes, template?.HasLogo != true, _images.AspectOf(current.SourceBytes), words, template?.Bytes);
             if (!finished.Success) return AiTeamResult<AiPostResponse>.Fail(finished.Error ?? "The picture couldn't be redrawn.");
             if (finished.TextSkipped) return AiTeamResult<AiPostResponse>.Fail("The words couldn't be written on the picture (server text library). The picture is unchanged.");
 

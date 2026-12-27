@@ -91,7 +91,7 @@ namespace AlAmalBusiness.Api.AiTeam
             return done;
         }
 
-        public AiImageResult Finish(byte[] drawn, bool addLogo, string aspect, AiImageText? text = null)
+        public AiImageResult Finish(byte[] drawn, bool addLogo, string aspect, AiImageText? text = null, byte[]? template = null)
         {
             if (aspect is not ("4:5" or "1:1" or "16:9")) aspect = "4:5";
             if (string.IsNullOrWhiteSpace(text?.Headline)) text = null;
@@ -99,7 +99,7 @@ namespace AlAmalBusiness.Api.AiTeam
             {
                 try
                 {
-                    return new AiImageResult { Success = true, Bytes = Compose(drawn, addLogo, HeightFor(aspect), text), ContentType = "image/jpeg", Model = _model };
+                    return new AiImageResult { Success = true, Bytes = Compose(drawn, addLogo, HeightFor(aspect), text, template), ContentType = "image/jpeg", Model = _model };
                 }
                 catch (Exception ex)
                 {
@@ -109,7 +109,7 @@ namespace AlAmalBusiness.Api.AiTeam
             }
             try
             {
-                return new AiImageResult { Success = true, Bytes = Compose(drawn, addLogo, HeightFor(aspect)), ContentType = "image/jpeg", Model = _model, TextSkipped = text != null };
+                return new AiImageResult { Success = true, Bytes = Compose(drawn, addLogo, HeightFor(aspect), null, template), ContentType = "image/jpeg", Model = _model, TextSkipped = text != null };
             }
             catch (Exception ex)
             {
@@ -255,7 +255,7 @@ namespace AlAmalBusiness.Api.AiTeam
             return jpeg.ToArray();
         }
 
-        internal static byte[] Compose(byte[] picture, bool addLogo = true, int height = 1350, AiImageText? text = null)
+        internal static byte[] Compose(byte[] picture, bool addLogo = true, int height = 1350, AiImageText? text = null, byte[]? template = null)
         {
             var Height = height;
             using var source = SKBitmap.Decode(picture) ?? throw new InvalidOperationException("The image model's picture could not be decoded.");
@@ -280,6 +280,9 @@ namespace AlAmalBusiness.Api.AiTeam
             // Height - 40 and sat on the bar. Its band is about the bottom 10%.
             var templateFooter = Height * 0.12f;
             if (text != null) PostText.Draw(canvas, Width, Height, text, addLogo ? logoTop : Height - templateFooter);
+            // The template's own contact bar back on top, sharp: the image
+            // model's copy of it is soft, and the words' shade dims it.
+            if (!addLogo && template != null) TemplateFooter.Restore(canvas, template, Width, Height, Height - templateFooter);
 
             if (!addLogo)
             {

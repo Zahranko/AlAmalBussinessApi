@@ -61,8 +61,10 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         // WITHOUT the logo (JPEG), which is what she checks and edits; Finish
         // adds the logo (or not) to the chosen one.
         Task<AiImageResult> DrawAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, string aspect = "4:5", CancellationToken ct = default);
-        // text (optional) is written on before the logo goes on.
-        AiImageResult Finish(byte[] drawn, bool addLogo, string aspect, AiImageText? text = null);
+        // text (optional) is written on before the logo goes on. template
+        // (when it brings its own logo and footer): its footer is laid back
+        // over the bottom so the contact bar stays sharp.
+        AiImageResult Finish(byte[] drawn, bool addLogo, string aspect, AiImageText? text = null, byte[]? template = null);
 
         // An uploaded template, decoded (so it is really an image) and shrunk
         // to fit 1350 px, in its own shape: nothing is cropped. JPEG.
