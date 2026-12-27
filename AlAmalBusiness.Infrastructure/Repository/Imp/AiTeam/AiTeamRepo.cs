@@ -114,6 +114,11 @@ namespace AlAmalBusiness.Infrastructure.Repository.Imp.AiTeam
 
         // ---------- background runs ----------
 
+        public Task<AiRun?> GetLatestImageRunAsync(int postId) =>
+            _context.AiRuns.AsNoTracking().Include(r => r.TriggeredBy)
+                .Where(r => r.Kind == AiRunKind.Image && r.PostId == postId)
+                .OrderByDescending(r => r.Id).FirstOrDefaultAsync();
+
         public async Task<bool> TryAddRunAsync(AiRun run)
         {
             _context.AiRuns.Add(run);
@@ -243,6 +248,58 @@ namespace AlAmalBusiness.Infrastructure.Repository.Imp.AiTeam
         public async Task AddAnalysisAsync(AiAnalysis analysis)
         {
             _context.AiAnalyses.Add(analysis);
+            await _context.SaveChangesAsync();
+        }
+
+        // ---------- talking with Reem, decisions ----------
+
+        public Task<List<AiAnalysisMessageRow>> GetAnalysisMessagesAsync(int analysisId) =>
+            _context.AiAnalysisMessages.AsNoTracking()
+                .Where(m => m.AnalysisId == analysisId)
+                .OrderBy(m => m.Id)
+                .Select(m => new AiAnalysisMessageRow
+                {
+                    Id = m.Id,
+                    FromOwner = m.FromOwner,
+                    ActorName = m.Actor == null ? null : m.Actor.FullName ?? m.Actor.UserName,
+                    Text = m.Text,
+                    ProposalsJson = m.ProposalsJson,
+                    CreatedAt = m.CreatedAt,
+                })
+                .ToListAsync();
+
+        public async Task AddAnalysisMessageAsync(AiAnalysisMessage message)
+        {
+            _context.AiAnalysisMessages.Add(message);
+            await _context.SaveChangesAsync();
+        }
+
+        public Task<AiRun?> GetRunOfAnalysisAsync(int analysisId) =>
+            _context.AiRuns.AsNoTracking().Where(r => r.AnalysisId == analysisId).OrderByDescending(r => r.Id).FirstOrDefaultAsync();
+
+        public Task<List<AiDecisionRow>> ListActiveDecisionsAsync() =>
+            _context.AiDecisions.AsNoTracking()
+                .Where(d => d.IsActive)
+                .OrderBy(d => d.Id)
+                .Select(d => new AiDecisionRow
+                {
+                    Id = d.Id,
+                    Member = d.Member,
+                    Text = d.Text,
+                    AnalysisId = d.AnalysisId,
+                    MessageId = d.MessageId,
+                    ProposalIndex = d.ProposalIndex,
+                    CreatedByName = d.CreatedBy == null ? null : d.CreatedBy.FullName ?? d.CreatedBy.UserName,
+                    CreatedAt = d.CreatedAt,
+                })
+                .ToListAsync();
+
+        public Task<AiDecision?> GetDecisionForUpdateAsync(int id) =>
+            _context.AiDecisions.FirstOrDefaultAsync(d => d.Id == id);
+
+        public async Task AddDecisionAsync(AiDecision decision)
+        {
+            _context.AiDecisions.Add(decision);
             await _context.SaveChangesAsync();
         }
 

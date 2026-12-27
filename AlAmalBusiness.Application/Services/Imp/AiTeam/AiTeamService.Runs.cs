@@ -213,6 +213,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             {
                 if (run.Kind == AiRunKind.Daily) await DailyAsync(run);
                 else if (run.Kind == AiRunKind.Discover) await DiscoverRunAsync(run);
+                else if (run.Kind == AiRunKind.Image) await ImageRunAsync(run);
                 else await CampaignsAsync(run);
             }
             catch
@@ -328,7 +329,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 ? $"البحث على الإنترنت متاح لكِ اليوم: حتى {data.WebSearchesAllowed} عمليات بحث، استخدمي الأقل إن كفى."
                 : "البحث على الإنترنت غير متاح اليوم: اعتمدي على أرقام إنستغرام فقط.");
 
-            var scan = await Run(AiMember.Researcher, "scan", null, AiTeamPrompts.Scanner, scanInput.ToString(), null, 3000, "low", data.WebSearchesAllowed);
+            var scan = await Run(AiMember.Researcher, "scan", null, AiTeamPrompts.Scanner, scanInput.ToString() + await DecisionsForAsync(AiMember.Researcher), null, 3000, "low", data.WebSearchesAllowed);
             if (scan.Error != null) { Stop(run, AiRunStatus.Failed, "Lama's scan: " + scan.Error); return; }
             await _repo.AddUsageAsync(scan.Usage!);
             run.ScanText = scan.Text!.Trim();
@@ -356,7 +357,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             reemInput.AppendLine();
             reemInput.AppendLine(recent.Count == 0 ? "لم ننشر أفكارًا بعد." : "آخر أفكار منشوراتنا:\n- " + string.Join("\n- ", recent));
 
-            var reem = await Run(AiMember.Analyst, "competitors", null, AiTeamPrompts.CompetitorAnalyst, reemInput.ToString(), AiTeamPrompts.CompetitorSchema, 7000, "medium");
+            var reem = await Run(AiMember.Analyst, "competitors", null, AiTeamPrompts.CompetitorAnalyst, reemInput.ToString() + await DecisionsForAsync(AiMember.Analyst), AiTeamPrompts.CompetitorSchema, 7000, "medium");
             if (reem.Error != null) { Stop(run, AiRunStatus.Failed, "Reem's analysis: " + reem.Error); return; }
             var playbook = ReadPlaybook(reem.Json!.Value);
             var report = Str(reem.Json!.Value, "report");
@@ -381,7 +382,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             var ideasInput = $"العدد المطلوب من الأفكار: {count}\n\nتحليل ريم لرصد اليوم:\n{analysis.Report}" +
                 PlaybookFor(playbook, AiMember.PostCreator) + "\n\n" +
                 (recent.Count == 0 ? "لا توجد منشورات سابقة." : "عناوين آخر منشوراتنا (لا تكرريها):\n- " + string.Join("\n- ", recent));
-            var ideas = await Run(AiMember.PostCreator, "daily-ideas", null, AiTeamPrompts.DailyIdeas, ideasInput, AiTeamPrompts.IdeasSchema, 1200 + 900 * count, "low");
+            var ideas = await Run(AiMember.PostCreator, "daily-ideas", null, AiTeamPrompts.DailyIdeas, ideasInput + await DecisionsForAsync(AiMember.PostCreator), AiTeamPrompts.IdeasSchema, 1200 + 900 * count, "low");
             if (ideas.Error != null) { Stop(run, AiRunStatus.Failed, "Salma's ideas: " + ideas.Error); return; }
             await _repo.AddUsageAsync(ideas.Usage!);
 
@@ -466,7 +467,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             input.AppendLine("العملاء المحتملون في الـ CRM للفترة نفسها حسب المصدر (JSON):");
             input.AppendLine(JsonSerializer.Serialize(stats.BySource.Select(b => new { source = b.Name, leads = b.Leads, successes = b.Successes }), PromptJson));
 
-            var reem = await Run(AiMember.Analyst, "campaigns", null, AiTeamPrompts.CampaignAnalyst, input.ToString(), AiTeamPrompts.CampaignSchema, 7000, "medium");
+            var reem = await Run(AiMember.Analyst, "campaigns", null, AiTeamPrompts.CampaignAnalyst, input.ToString() + await DecisionsForAsync(AiMember.Analyst), AiTeamPrompts.CampaignSchema, 7000, "medium");
             if (reem.Error != null) { Stop(run, AiRunStatus.Failed, "Reem's analysis: " + reem.Error); return; }
             var j = reem.Json!.Value;
 

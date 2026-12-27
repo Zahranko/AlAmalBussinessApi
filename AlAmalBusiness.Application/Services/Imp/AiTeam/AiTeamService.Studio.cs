@@ -1,0 +1,311 @@
+using AlAmalBusiness.Application.DTOs.AiTeam;
+using AlAmalBusiness.Application.Services.Interface.AiTeam;
+using AlAmalBusiness.Domain.Constants;
+using AlAmalBusiness.Domain.Models.AiTeam;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace AlAmalBusiness.Application.Services.Imp.AiTeam
+{
+    // جود's studio (added 2026-12-27, replacing the one-shot picture): a
+    // post's picture is a background run (AiRunKind.Image, AiRun.PostId) that
+    //   1. draws it (Gemini's image model) — or, for an owner's note on a
+    //      picture that has its logo-free source, EDITS that picture;
+    //   2. looks at it (the team's model with vision, smart tier, the
+    //      ImageCheck checklist: text, template, realism, the owner's notes,
+    //      the rules) and scores it;
+    //   3. if it fails, edits that same picture with her precise fix, and
+    //      checks again — at most MaxImageFixes fixes (the owner's call:
+    //      2, so at most 3 pictures, ~$0.40);
+    // then keeps the best-scored picture, adds the logo and tells the thread
+    // what she fixed and anything still not right. Each picture and check is
+    // logged in the budget; the loop stops early when the budget runs out
+    // and keeps the best so far. It runs in the background because three Pro
+    // pictures take 1-2 minutes, longer than a request should wait.
+    public partial class AiTeamService
+    {
+        private const int MaxImageFixes = 2;
+
+        private sealed class ImageJob
+        {
+            public string? Note { get; set; }
+            public int? TemplateId { get; set; }
+        }
+
+        private sealed class Candidate
+        {
+            public byte[] Bytes { get; set; } = Array.Empty<byte>();
+            public string Prompt { get; set; } = string.Empty;
+            public bool Pass { get; set; }
+            public int Score { get; set; }
+            public List<string> Problems { get; set; } = new();
+            public string? Message { get; set; }
+            public bool Checked { get; set; }
+        }
+
+        public async Task<AiTeamResult<AiPostResponse>> MakeImageAsync(int id, string? note = null, string? userId = null, int? templateId = null)
+        {
+            note = string.IsNullOrWhiteSpace(note) ? null : Clip(note.Trim(), 1000);
+            if (!_images.IsEnabled)
+                return new AiTeamResult<AiPostResponse> { NotConfigured = true, Error = "Joud can't make images yet: no Gemini API key is set (Gemini:ApiKey)." };
+            var post = await _repo.GetPostForUpdateAsync(id);
+            if (post == null) return AiTeamResult<AiPostResponse>.Missing();
+            if (post.Status != AiPostStatus.Ready) return AiTeamResult<AiPostResponse>.Fail("Only a finished post that isn't scheduled or published gets a new image.");
+
+            var live = await _repo.GetLatestImageRunAsync(id);
+            if (live != null && runIsLive(live)) return AiTeamResult<AiPostResponse>.Fail("Joud is already working on this picture.");
+
+            var settings = await _repo.GetSettingsAsync();
+            if (await _repo.SpentSinceAsync(MonthStart) >= settings.MonthlyBudgetUsd)
+                return AiTeamResult<AiPostResponse>.Fail($"This month's AI budget ({settings.MonthlyBudgetUsd:0.00} USD) is used up.");
+
+            if (templateId > 0)
+            {
+                var t = await _repo.GetTemplateAsync(templateId.Value);
+                if (t == null || !t.IsActive) return AiTeamResult<AiPostResponse>.Fail("That template isn't available any more.");
+            }
+
+            // The owner's note goes into the thread first, so it stays even if
+            // the picture then fails.
+            if (note != null)
+                await _repo.AddEventAsync(new AiPostEvent { PostId = post.Id, Kind = AiPostEventKind.ImageFeedback, ActorId = userId, Text = note });
+
+            var run = new AiRun
+            {
+                Kind = AiRunKind.Image,
+                Day = AppClock.Now.Date,
+                PostId = post.Id,
+                TriggeredById = userId,
+                DataJson = JsonSerializer.Serialize(new ImageJob { Note = note, TemplateId = templateId }),
+            };
+            await _repo.TryAddRunAsync(run);
+            _queue.Enqueue(run.Id);
+            return AiTeamResult<AiPostResponse>.Ok((await GetPostAsync(post.Id))!);
+        }
+
+        private static bool runIsLive(AiRun r) =>
+            r.Status is AiRunStatus.Queued or AiRunStatus.Running && r.CreatedAt >= AppClock.Now - RunTimeout;
+
+        private async Task ImageRunAsync(AiRun run)
+        {
+            if (!_images.IsEnabled) { Stop(run, AiRunStatus.Failed, "No Gemini API key is set."); return; }
+            var post = run.PostId == null ? null : await _repo.GetPostForUpdateAsync(run.PostId.Value);
+            if (post == null) { Stop(run, AiRunStatus.Failed, "The post is gone."); return; }
+            if (post.Status != AiPostStatus.Ready) { Stop(run, AiRunStatus.Skipped, "The post isn't Ready any more (scheduled or published)."); return; }
+            var job = new ImageJob();
+            try { job = JsonSerializer.Deserialize<ImageJob>(run.DataJson ?? "{}") ?? job; }
+            catch (JsonException) { }
+
+            // Which template: as asked (0 = none), else the post's own, and a
+            // post's first picture without one gets the default template.
+            AiTemplate? template = null;
+            if (job.TemplateId > 0)
+            {
+                template = await _repo.GetTemplateAsync(job.TemplateId.Value);
+                if (template == null || !template.IsActive) { Stop(run, AiRunStatus.Failed, "That template isn't available any more."); return; }
+            }
+            else if (job.TemplateId == null && post.TemplateId != null)
+            {
+                template = await _repo.GetTemplateAsync(post.TemplateId.Value);
+            }
+            else if (job.TemplateId == null && post.ImageKey == null)
+            {
+                var d = await _repo.GetDefaultTemplateAsync();
+                if (d != null) template = await _repo.GetTemplateAsync(d.Id);
+            }
+            var sameTemplate = template?.Id == post.TemplateId;
+            post.TemplateId = template?.Id;
+
+            // The owner's last notes: corrections the picture must follow.
+            var notes = (await GetPostAsync(post.Id))?.Events
+                .Where(e => e.Kind == AiPostEventKind.ImageFeedback && !string.IsNullOrWhiteSpace(e.Text))
+                .Select(e => e.Text)
+                .TakeLast(4)
+                .ToList() ?? [];
+
+            var aspect = template == null ? "4:5" : _images.AspectOf(template.Bytes);
+            var templateRef = template == null ? null : new AiImageInput { Bytes = template.Bytes, ContentType = template.ContentType };
+            var market = (await LatestPlaybookAsync())?.ForJoud;
+            var decisions = await DecisionLinesAsync(AiMember.Designer);
+            var scenePrompt = ImagePrompt(post, notes, template, aspect, market, decisions);
+
+            // A note on a picture we still have without its logo edits that
+            // picture; anything else draws a new one.
+            byte[]? editFrom = null;
+            if (job.Note != null && post.ImageKey != null && sameTemplate)
+                editFrom = (await _repo.GetPostImageAsync(post.ImageKey.Value))?.SourceBytes;
+
+            var candidates = new List<Candidate>();
+            string? stopNote = null;
+            var settings = await _repo.GetSettingsAsync();
+
+            await Step(run, "draw");
+            var prompt = editFrom == null ? scenePrompt : EditPrompt(scenePrompt, job.Note!, template);
+            var refs = Refs(editFrom, templateRef);
+            for (var round = 0; ; round++)
+            {
+                var drawn = await DrawLoggedAsync(prompt, refs, aspect, post.Id);
+                if (!drawn.Success)
+                {
+                    if (candidates.Count == 0) { Stop(run, AiRunStatus.Failed, drawn.Error ?? "The image could not be made. Try again."); return; }
+                    stopNote = drawn.Error;
+                    break;
+                }
+                var c = new Candidate { Bytes = drawn.Bytes, Prompt = prompt };
+                candidates.Add(c);
+
+                await Step(run, $"check{round + 1}");
+                var fix = await CheckAsync(c, post, notes, template, templateRef);
+                if (c.Pass || fix == null) break;
+                if (round >= MaxImageFixes) break;
+                if (await _repo.SpentSinceAsync(MonthStart) >= settings.MonthlyBudgetUsd) { stopNote = "budget"; break; }
+
+                await Step(run, $"fix{round + 1}");
+                prompt = FixPrompt(scenePrompt, fix, template);
+                refs = Refs(c.Bytes, templateRef);
+            }
+
+            // The best one: a passing picture first, then the highest score,
+            // then the later (more fixed) one.
+            var best = candidates
+                .Select((x, i) => (x, i))
+                .OrderByDescending(p => p.x.Pass)
+                .ThenByDescending(p => p.x.Checked ? p.x.Score : 0)
+                .ThenByDescending(p => p.i)
+                .First().x;
+
+            var finished = _images.Finish(best.Bytes, template?.HasLogo != true, aspect);
+            if (!finished.Success) { Stop(run, AiRunStatus.Failed, finished.Error ?? "The logo couldn't be added."); return; }
+
+            var image = new AiPostImage
+            {
+                PostId = post.Id,
+                Bytes = finished.Bytes,
+                SourceBytes = best.Bytes,
+                ContentType = finished.ContentType,
+                Prompt = Clip(best.Prompt, 4000),
+            };
+            await _repo.SavePostImageAsync(image);
+            post.ImageKey = image.Key;
+            post.UpdatedAt = AppClock.Now;
+            await _repo.SaveChangesAsync();
+            await _repo.AddEventAsync(new AiPostEvent
+            {
+                PostId = post.Id,
+                Kind = AiPostEventKind.Image,
+                Member = AiMember.Designer,
+                Text = StudioReport(candidates, best, job.Note != null, editFrom != null, stopNote),
+            });
+            run.IdeasCreated = candidates.Count;
+            run.Status = AiRunStatus.Done;
+        }
+
+        private async Task<AiImageResult> DrawLoggedAsync(string prompt, IReadOnlyList<AiImageInput> refs, string aspect, int postId)
+        {
+            var drawn = await _images.DrawAsync(prompt, refs, aspect);
+            await _repo.AddUsageAsync(new AiUsage
+            {
+                Member = AiMember.Designer,
+                Model = drawn.Model,
+                Task = "image",
+                PostId = postId,
+                CostUsd = drawn.CostUsd,
+                Failed = !drawn.Success,
+            });
+            return drawn;
+        }
+
+        // Joud looks at the picture. Fills the candidate; answers the fix to
+        // make, or null when there is nothing to fix (or the check couldn't run,
+        // in which case the picture is kept as it is).
+        private async Task<string?> CheckAsync(Candidate c, AiPost post, IReadOnlyList<string> notes, AiTemplate? template, AiImageInput? templateRef)
+        {
+            var text = new StringBuilder();
+            text.AppendLine($"The post: {post.Title} ({post.Procedure}).");
+            text.AppendLine($"The scene asked for: {Clip(DesignIdea(post), 1200)}");
+            text.AppendLine(template == null
+                ? "No template: the picture must contain no text and no logo at all; the bottom-left corner stays calm for the logo added later."
+                : $"Template \"{template.Name}\"" + (template.HasLogo ? " (it has the hospital logo; keep it)" : " (no logo in it; none may be added)") +
+                  (string.IsNullOrWhiteSpace(template.Notes) ? "." : $". How to use it: {Clip(template.Notes, 600)}"));
+            text.AppendLine(notes.Count == 0
+                ? "The marketing lead's notes: none."
+                : "The marketing lead's notes (the last matters most):\n" + string.Join("\n", notes.Select((n, i) => $"{i + 1}. {n}")));
+            var images = new List<AiImageInput> { new() { Bytes = c.Bytes, ContentType = "image/jpeg" } };
+            if (templateRef != null) images.Add(templateRef);
+
+            var check = await Run(AiMember.Designer, "image-check", post.Id, AiTeamPrompts.ImageCheck, text.ToString(), AiTeamPrompts.ImageCheckSchema, 1500, "medium",
+                images: images, smart: true);
+            if (check.Error != null) return null;
+            await _repo.AddUsageAsync(check.Usage!);
+            var j = check.Json!.Value;
+            c.Checked = true;
+            c.Pass = j.TryGetProperty("pass", out var p) && p.ValueKind == JsonValueKind.True;
+            c.Score = j.TryGetProperty("score", out var s) && s.TryGetInt32(out var n) ? Math.Clamp(n, 1, 10) : 5;
+            c.Problems = Lines(j, "problems", 6);
+            c.Message = Clip(Str(j, "message"), 300);
+            var fix = Clip(Str(j, "fix"), 1500);
+            if (c.Pass) return null;
+            if (fix.Length == 0) fix = c.Problems.Count > 0 ? "Fix these problems: " + string.Join("; ", c.Problems) : "";
+            return fix.Length == 0 ? null : fix;
+        }
+
+        private static IReadOnlyList<AiImageInput> Refs(byte[]? picture, AiImageInput? template)
+        {
+            var refs = new List<AiImageInput>();
+            if (picture != null) refs.Add(new AiImageInput { Bytes = picture, ContentType = "image/jpeg" });
+            if (template != null) refs.Add(template);
+            return refs;
+        }
+
+        private static string DesignIdea(AiPost post)
+        {
+            if (!string.IsNullOrEmpty(post.DesignJson))
+            {
+                try
+                {
+                    var d = JsonSerializer.Deserialize<AiDesignBrief>(post.DesignJson);
+                    if (!string.IsNullOrWhiteSpace(d?.ImageIdea)) return d.ImageIdea;
+                }
+                catch (JsonException) { }
+            }
+            return post.Idea;
+        }
+
+        // Joud's fix: edit THIS picture (the first image), change only what she found.
+        private static string FixPrompt(string scenePrompt, string fix, AiTemplate? template) =>
+            "EDIT the first attached image (the current version of this post picture). Keep its composition, people, light and everything that is right; " +
+            "change ONLY this: " + fix + "\n" +
+            (template == null ? "" : "The second attached image is the hospital's template: the result must still match it exactly (layout, frame, colours, logo, its text), not cropped.\n") +
+            "For reference, the full brief of the picture:\n" + scenePrompt;
+
+        // The owner's note on the current picture: edit it, don't start over.
+        private static string EditPrompt(string scenePrompt, string note, AiTemplate? template) =>
+            "EDIT the first attached image (the current post picture) according to the marketing lead's note below. " +
+            "Change what the note asks for and keep everything else as it is; if the note asks for a different scene, redraw the scene " +
+            "but keep the same style" + (template == null ? "" : " and the template (the second attached image) exactly") + ".\n" +
+            "The note (may be in Arabic): " + note + "\n" +
+            "For reference, the full brief of the picture:\n" + scenePrompt;
+
+        // What Joud tells the thread: how many versions, what she fixed, what's left.
+        private static string StudioReport(List<Candidate> all, Candidate best, bool fromNote, bool edited, string? stopNote)
+        {
+            var sb = new StringBuilder();
+            sb.Append(fromNote
+                ? (edited ? "عدّلتُ الصورة الحالية حسب ملاحظتك" : "رسمتُ صورة جديدة حسب ملاحظتك")
+                : "جهّزتُ صورة المنشور");
+            if (all.Count > 1) sb.Append($"، وراجعتُها بنفسي وصحّحتُها {all.Count - 1} مرة");
+            sb.Append(". عليها شعار المستشفى.");
+            var fixedOnes = all.Where(c => c != best && c.Problems.Count > 0).SelectMany(c => c.Problems).Distinct().Take(4).ToList();
+            if (fixedOnes.Count > 0) sb.Append("\nما صحّحتُه: " + string.Join("؛ ", fixedOnes));
+            if (!best.Checked) sb.Append("\nلم أستطع مراجعتها هذه المرة، انظر إليها جيدًا.");
+            else if (!best.Pass && best.Problems.Count > 0) sb.Append("\nما زال غير مثالي: " + string.Join("؛ ", best.Problems.Take(3)) + ". اكتب لي ملاحظة لأعدّلها.");
+            else if (!string.IsNullOrEmpty(best.Message)) sb.Append("\n" + best.Message);
+            if (stopNote == "budget") sb.Append("\nتوقفتُ عن التصحيح لأن ميزانية الشهر انتهت.");
+            return sb.ToString();
+        }
+    }
+}

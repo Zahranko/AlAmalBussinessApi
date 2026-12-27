@@ -58,6 +58,8 @@ namespace AlAmalBusiness.Domain.IRepositories.AiTeam
         // Replaces the post's image (one per post).
         Task SavePostImageAsync(AiPostImage image);
         Task<AiPostImage?> GetPostImageAsync(Guid key);
+        // The newest Image run of a post (Joud's picture loop), if any.
+        Task<AiRun?> GetLatestImageRunAsync(int postId);
 
         // ---------- post templates ----------
         // Every template without its picture bytes, default first, then newest.
@@ -75,6 +77,14 @@ namespace AlAmalBusiness.Domain.IRepositories.AiTeam
         Task<AiAnalysis?> GetLatestAnalysisAsync(AiAnalysisKind kind);
         Task<AiAnalysis?> GetAnalysisAsync(int id);
         Task AddAnalysisAsync(AiAnalysis analysis);
+
+        // ---------- talking with Reem, decisions ----------
+        Task<List<AiAnalysisMessageRow>> GetAnalysisMessagesAsync(int analysisId);
+        Task AddAnalysisMessageAsync(AiAnalysisMessage message);
+        Task<AiRun?> GetRunOfAnalysisAsync(int analysisId);
+        Task<List<AiDecisionRow>> ListActiveDecisionsAsync();
+        Task<AiDecision?> GetDecisionForUpdateAsync(int id);
+        Task AddDecisionAsync(AiDecision decision);
 
         Task<List<AiCompetitor>> ListCompetitorsAsync(bool activeOnly);
         Task<AiCompetitor?> GetCompetitorForUpdateAsync(int id);
@@ -100,6 +110,28 @@ namespace AlAmalBusiness.Domain.IRepositories.AiTeam
 
         Task<AiLeadStats> GetLeadStatsAsync(DateTime from, DateTime toExclusive);
         Task<AiChatbotLeadCounts> GetChatbotLeadCountsAsync(string userName, DateTime today, DateTime monthStart);
+    }
+
+    public class AiAnalysisMessageRow
+    {
+        public int Id { get; set; }
+        public bool FromOwner { get; set; }
+        public string? ActorName { get; set; }
+        public string Text { get; set; } = string.Empty;
+        public string? ProposalsJson { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+
+    public class AiDecisionRow
+    {
+        public int Id { get; set; }
+        public AiMember? Member { get; set; }
+        public string Text { get; set; } = string.Empty;
+        public int? AnalysisId { get; set; }
+        public int? MessageId { get; set; }
+        public int? ProposalIndex { get; set; }
+        public string? CreatedByName { get; set; }
+        public DateTime CreatedAt { get; set; }
     }
 
     // A template for lists: everything but the picture.

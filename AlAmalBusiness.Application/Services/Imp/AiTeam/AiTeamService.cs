@@ -161,6 +161,13 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             var r = ToResponse(post);
             r.CanMakeImage = _images.IsEnabled;
             r.CanPublish = _meta.CanPublish;
+            var imageRun = await _repo.GetLatestImageRunAsync(id);
+            if (imageRun != null)
+            {
+                r.ImageRun = Fill(new AiRunListItem(), imageRun);
+                // A run left behind by a stopped process isn't live any more.
+                if (runIsStale(imageRun)) r.ImageRun.Status = AiRunStatus.Failed;
+            }
             return r;
         }
 
@@ -190,7 +197,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             }
             user.AppendLine(recent.Count == 0 ? "لا توجد منشورات سابقة." : "عناوين آخر المنشورات (لا تكرريها):\n- " + string.Join("\n- ", recent));
 
-            var run = await Run(AiMember.PostCreator, "idea", null, AiTeamPrompts.PostCreator, user.ToString(), AiTeamPrompts.IdeaSchema, 2500, "low");
+            var run = await Run(AiMember.PostCreator, "idea", null, AiTeamPrompts.PostCreator, user.ToString() + await DecisionsForAsync(AiMember.PostCreator), AiTeamPrompts.IdeaSchema, 2500, "low");
             if (run.Error != null) return AiTeamResult<AiPostResponse>.Fail(run.Error);
             var idea = run.Json!.Value;
 
@@ -221,7 +228,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             user.AppendLine();
             user.AppendLine(DescribeIdea(post));
 
-            var run = await Run(AiMember.Manager, "review", post.Id, AiTeamPrompts.Manager, user.ToString(), AiTeamPrompts.ReviewSchema, 2500, "low");
+            var run = await Run(AiMember.Manager, "review", post.Id, AiTeamPrompts.Manager, user.ToString() + await DecisionsForAsync(AiMember.Manager), AiTeamPrompts.ReviewSchema, 2500, "low");
             if (run.Error != null) return AiTeamResult<AiPostResponse>.Fail(run.Error);
             var review = run.Json!.Value;
 
@@ -260,7 +267,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 : $"ملاحظات نور المديرة: {post.ManagerNote}");
             if (!string.IsNullOrEmpty(post.TopicHint)) user.AppendLine($"طلب الإدارة الأصلي: {post.TopicHint}");
 
-            var run = await Run(AiMember.PostCreator, "revise", post.Id, AiTeamPrompts.Revise, user.ToString(), AiTeamPrompts.IdeaSchema, 2500, "low");
+            var run = await Run(AiMember.PostCreator, "revise", post.Id, AiTeamPrompts.Revise, user.ToString() + await DecisionsForAsync(AiMember.PostCreator), AiTeamPrompts.IdeaSchema, 2500, "low");
             if (run.Error != null) return AiTeamResult<AiPostResponse>.Fail(run.Error);
             var idea = run.Json!.Value;
 
@@ -338,9 +345,9 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             // DbContext single-threaded (the model calls are a few seconds each).
             // ريم's market playbook: each one reads her own part.
             var playbook = await LatestPlaybookAsync();
-            var copy = await Run(AiMember.Copywriter, "caption", post.Id, AiTeamPrompts.Copywriter, brief + PlaybookFor(playbook, AiMember.Copywriter), AiTeamPrompts.CopySchema, 2500, "low");
+            var copy = await Run(AiMember.Copywriter, "caption", post.Id, AiTeamPrompts.Copywriter, brief + PlaybookFor(playbook, AiMember.Copywriter) + await DecisionsForAsync(AiMember.Copywriter), AiTeamPrompts.CopySchema, 2500, "low");
             if (copy.Error != null) return AiTeamResult<AiPostResponse>.Fail(copy.Error);
-            var design = await Run(AiMember.Designer, "design", post.Id, AiTeamPrompts.Designer, brief + PlaybookFor(playbook, AiMember.Designer), AiTeamPrompts.DesignSchema, 2000, "low");
+            var design = await Run(AiMember.Designer, "design", post.Id, AiTeamPrompts.Designer, brief + PlaybookFor(playbook, AiMember.Designer) + await DecisionsForAsync(AiMember.Designer), AiTeamPrompts.DesignSchema, 2000, "low");
             if (design.Error != null)
             {
                 await _repo.AddUsageAsync(copy.Usage!);
@@ -399,7 +406,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             }, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 
             var user = $"أرقام الـ CRM لآخر 30 يومًا (JSON):\n{data}";
-            var run = await Run(AiMember.Analyst, "analysis", null, AiTeamPrompts.Analyst, user, null, 5000, "medium");
+            var run = await Run(AiMember.Analyst, "analysis", null, AiTeamPrompts.Analyst, user + await DecisionsForAsync(AiMember.Analyst), null, 5000, "medium");
             if (run.Error != null) return AiTeamResult<AiAnalysisResponse>.Fail(run.Error);
 
             var analysis = new AiAnalysis
@@ -428,14 +435,18 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
 
         private static AiTier TierOf(AiMember m) => m is AiMember.Analyst or AiMember.Manager ? AiTier.Smart : AiTier.Fast;
 
-        private async Task<RunOutcome> Run(AiMember member, string task, int? postId, string system, string user, string? schema, int maxTokens, string effort, int webSearches = 0)
+        private static bool runIsStale(AiRun r) =>
+            r.Status is AiRunStatus.Queued or AiRunStatus.Running && r.CreatedAt < AppClock.Now - RunTimeout;
+
+        private async Task<RunOutcome> Run(AiMember member, string task, int? postId, string system, string user, string? schema, int maxTokens, string effort, int webSearches = 0,
+            IReadOnlyList<AiImageInput>? images = null, bool smart = false)
         {
             var settings = await _repo.GetSettingsAsync();
             var spent = await _repo.SpentSinceAsync(MonthStart);
             if (spent >= settings.MonthlyBudgetUsd)
                 return new RunOutcome { Error = $"This month's AI budget ({settings.MonthlyBudgetUsd:0.00} USD) is used up. The team is paused until the 1st, or raise the budget in Settings." };
 
-            var tier = TierOf(member);
+            var tier = smart ? AiTier.Smart : TierOf(member);
             if (tier == AiTier.Smart && spent >= settings.MonthlyBudgetUsd * DowngradeShare) tier = AiTier.Fast;
 
             var result = await _model.RunAsync(new AiModelRequest
@@ -447,6 +458,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 MaxTokens = maxTokens,
                 Effort = effort,
                 MaxWebSearches = webSearches,
+                Images = images,
             });
 
             var usage = new AiUsage

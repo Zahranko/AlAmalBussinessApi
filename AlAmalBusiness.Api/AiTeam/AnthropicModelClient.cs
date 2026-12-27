@@ -55,7 +55,9 @@ namespace AlAmalBusiness.Api.AiTeam
                 Model = model,
                 MaxTokens = request.MaxTokens,
                 System = request.System,
-                Messages = [new BetaUserMessageParam { Content = request.User }],
+                Messages = [request.Images is { Count: > 0 }
+                    ? new BetaUserMessageParam { Content = Blocks(request) }
+                    : new BetaUserMessageParam { Content = request.User }],
                 OutputConfig = new BetaOutputConfig
                 {
                     Effort = request.Effort switch
@@ -167,6 +169,23 @@ namespace AlAmalBusiness.Api.AiTeam
             var p = Prices[key];
             return (r.InputTokens * p.In + r.OutputTokens * p.Out + r.CacheReadTokens * p.CacheRead + r.CacheWriteTokens * p.CacheWrite) / 1_000_000m
                 + r.WebSearches * WebSearchPrice;
+        }
+
+        // جود's check: the pictures first, then the text.
+        private static List<BetaContentBlockParam> Blocks(AiModelRequest request)
+        {
+            var blocks = new List<BetaContentBlockParam>();
+            foreach (var img in request.Images!)
+                blocks.Add(new BetaImageBlockParam
+                {
+                    Source = new BetaBase64ImageSource
+                    {
+                        Data = Convert.ToBase64String(img.Bytes),
+                        MediaType = img.ContentType == "image/png" ? MediaType.ImagePng : MediaType.ImageJpeg,
+                    },
+                });
+            blocks.Add(new BetaTextBlockParam { Text = request.User });
+            return blocks;
         }
     }
 }

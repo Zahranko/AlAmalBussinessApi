@@ -27,7 +27,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
     public partial class AiTeamService
     {
         private const int DiscoverSearches = 5;
-        private const int DiscoverMax = 10;
+        private const int DiscoverMax = 15;
         private const int MinCompetitors = 3;
         private static readonly TimeSpan DiscoverEvery = TimeSpan.FromDays(7);
 
@@ -72,7 +72,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                     c.Name + (c.InstagramUsername == null ? "" : $" (@{c.InstagramUsername})"))));
 
             var search = await Run(AiMember.Researcher, "discover", null, AiTeamPrompts.Discover,
-                $"تاريخ اليوم: {AppClock.Now:yyyy-MM-dd}\n\n{known}\nابحثي بحتى {DiscoverSearches} عمليات بحث.",
+                $"تاريخ اليوم: {AppClock.Now:yyyy-MM-dd}\n\n{known}\nابحثي بحتى {DiscoverSearches} عمليات بحث." + await DecisionsForAsync(AiMember.Researcher),
                 null, 3000, "low", DiscoverSearches);
             if (search.Error != null) { outcome.Error = search.Error; return outcome; }
             await _repo.AddUsageAsync(search.Usage!);

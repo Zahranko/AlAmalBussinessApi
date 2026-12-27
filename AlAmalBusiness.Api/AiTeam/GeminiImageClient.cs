@@ -83,6 +83,30 @@ namespace AlAmalBusiness.Api.AiTeam
 
         public async Task<AiImageResult> GenerateAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, bool addLogo = true, string aspect = "4:5", CancellationToken ct = default)
         {
+            var drawn = await DrawAsync(prompt, references, aspect, ct);
+            if (!drawn.Success) return drawn;
+            var done = Finish(drawn.Bytes, addLogo, aspect);
+            done.CostUsd = drawn.CostUsd;
+            return done;
+        }
+
+        public AiImageResult Finish(byte[] drawn, bool addLogo, string aspect)
+        {
+            if (aspect is not ("4:5" or "1:1" or "16:9")) aspect = "4:5";
+            try
+            {
+                return new AiImageResult { Success = true, Bytes = Compose(drawn, addLogo, HeightFor(aspect)), ContentType = "image/jpeg", Model = _model };
+            }
+            catch (Exception ex)
+            {
+                // A missing native SkiaSharp library lands here too, not in a crash.
+                _logger.LogError(ex, "Couldn't put the logo on the AI image");
+                return new AiImageResult { Error = "The picture was made but the logo couldn't be added.", Model = _model };
+            }
+        }
+
+        public async Task<AiImageResult> DrawAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, string aspect = "4:5", CancellationToken ct = default)
+        {
             if (aspect is not ("4:5" or "1:1" or "16:9")) aspect = "4:5";
             var fail = (string error) => new AiImageResult { Error = error, Model = _model };
             if (_key == null) return fail("No Gemini API key is set.");
@@ -143,15 +167,15 @@ namespace AlAmalBusiness.Api.AiTeam
                 return fail("The image service's answer could not be read.");
             }
 
+            // Cropped to the post size, no logo yet: what جود checks and edits.
             try
             {
-                return new AiImageResult { Success = true, Bytes = Compose(raw, addLogo, HeightFor(aspect)), ContentType = "image/jpeg", Model = _model, CostUsd = _cost };
+                return new AiImageResult { Success = true, Bytes = Compose(raw, false, HeightFor(aspect)), ContentType = "image/jpeg", Model = _model, CostUsd = _cost };
             }
             catch (Exception ex)
             {
-                // A missing native SkiaSharp library lands here too, not in a crash.
-                _logger.LogError(ex, "Couldn't put the logo on the AI image");
-                return new AiImageResult { Error = "The picture was made but the logo couldn't be added.", Model = _model, CostUsd = _cost };
+                _logger.LogError(ex, "Couldn't read the AI image");
+                return new AiImageResult { Error = "The picture was made but couldn't be read.", Model = _model, CostUsd = _cost };
             }
         }
 

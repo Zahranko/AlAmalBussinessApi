@@ -36,6 +36,13 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         // "1:1" (1080x1080) or "16:9" (1080x608); the result has that size.
         Task<AiImageResult> GenerateAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, bool addLogo = true, string aspect = "4:5", CancellationToken ct = default);
 
+        // The two halves of GenerateAsync, for جود's draw-check-fix loop:
+        // DrawAsync answers the picture already cropped to the post size but
+        // WITHOUT the logo (JPEG), which is what she checks and edits; Finish
+        // adds the logo (or not) to the chosen one.
+        Task<AiImageResult> DrawAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, string aspect = "4:5", CancellationToken ct = default);
+        AiImageResult Finish(byte[] drawn, bool addLogo, string aspect);
+
         // An uploaded template, decoded (so it is really an image) and shrunk
         // to fit 1350 px, in its own shape: nothing is cropped. JPEG.
         AiImageResult Prepare(byte[] upload);

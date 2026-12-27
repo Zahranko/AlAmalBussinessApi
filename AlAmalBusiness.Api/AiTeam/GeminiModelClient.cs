@@ -72,7 +72,7 @@ namespace AlAmalBusiness.Api.AiTeam
                 ["contents"] = new JsonArray(new JsonObject
                 {
                     ["role"] = "user",
-                    ["parts"] = new JsonArray(new JsonObject { ["text"] = request.User }),
+                    ["parts"] = Parts(request),
                 }),
                 ["generationConfig"] = generation,
             };
@@ -160,6 +160,19 @@ namespace AlAmalBusiness.Api.AiTeam
         {
             var p = r.Model.Contains("lite", StringComparison.OrdinalIgnoreCase) ? _fastPrice : _smartPrice;
             return (r.InputTokens * p.In + r.OutputTokens * p.Out) / 1_000_000m + (r.WebSearches > 0 ? _searchPrice : 0m);
+        }
+
+        // The pictures to look at (if any), then the text.
+        private static JsonArray Parts(AiModelRequest request)
+        {
+            var parts = new JsonArray();
+            foreach (var img in request.Images ?? [])
+                parts.Add(new JsonObject
+                {
+                    ["inline_data"] = new JsonObject { ["mime_type"] = img.ContentType, ["data"] = Convert.ToBase64String(img.Bytes) },
+                });
+            parts.Add(new JsonObject { ["text"] = request.User });
+            return parts;
         }
 
         private static string Or(string? v, string fallback) => string.IsNullOrWhiteSpace(v) ? fallback : v.Trim();

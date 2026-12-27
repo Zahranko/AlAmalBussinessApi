@@ -63,6 +63,13 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         // ---------- background runs ----------
 
         Task<AiRunResponse?> GetRunAsync(int id);
+
+        // Talking with Reem about an analysis, and the standing decisions.
+        Task<AiTeamResult<AiAnalysisChatResponse>> GetAnalysisChatAsync(int analysisId);
+        Task<AiTeamResult<AiAnalysisChatResponse>> SendAnalysisChatAsync(int analysisId, string text, string userId);
+        Task<List<AiDecisionResponse>> GetDecisionsAsync();
+        Task<AiTeamResult<AiDecisionResponse>> AddDecisionAsync(AiDecisionDTO dto, string userId);
+        Task<AiTeamResult<bool>> RetireDecisionAsync(int id);
         // From the console: queues a run now (the worker picks it up).
         Task<AiTeamResult<AiRunListItem>> StartRunAsync(AiRunKind kind, string userId);
         // From the scheduler: today's morning run if it is due and nobody has

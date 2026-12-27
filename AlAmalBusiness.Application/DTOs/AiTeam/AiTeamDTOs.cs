@@ -66,6 +66,64 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
         public AiPlaybook? Playbook { get; set; }
     }
 
+    // ---------- talking with Reem, decisions (2026-12-27) ----------
+
+    public class AiChatMessageDTO
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.MaxLength(2000)]
+        public string Text { get; set; } = string.Empty;
+    }
+
+    public class AiProposal
+    {
+        // Researcher | Analyst | PostCreator | Manager | Copywriter | Designer | All
+        public string Member { get; set; } = "All";
+        public string Text { get; set; } = string.Empty;
+    }
+
+    public class AiChatMessageResponse
+    {
+        public int Id { get; set; }
+        public bool FromOwner { get; set; }
+        public string? ActorName { get; set; }
+        public string Text { get; set; } = string.Empty;
+        public List<AiProposal> Proposals { get; set; } = new();
+        public DateTime CreatedAt { get; set; }
+    }
+
+    public class AiDecisionResponse
+    {
+        public int Id { get; set; }
+        // null = the whole team
+        public AiMember? Member { get; set; }
+        public string Text { get; set; } = string.Empty;
+        public int? AnalysisId { get; set; }
+        public int? MessageId { get; set; }
+        public int? ProposalIndex { get; set; }
+        public string? CreatedByName { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+
+    public class AiAnalysisChatResponse
+    {
+        public int AnalysisId { get; set; }
+        public List<AiChatMessageResponse> Messages { get; set; } = new();
+        // Every standing decision (not only this analysis's).
+        public List<AiDecisionResponse> Decisions { get; set; } = new();
+    }
+
+    // Agree to one of Reem's proposals (MessageId + ProposalIndex), or write
+    // a decision directly (Member null = the whole team).
+    public class AiDecisionDTO
+    {
+        public int? AnalysisId { get; set; }
+        public int? MessageId { get; set; }
+        public int? ProposalIndex { get; set; }
+        public AiMember? Member { get; set; }
+        public string? Text { get; set; }
+    }
+
     // What ريم tells سلمى, دانة and جود from the market (kept in
     // AiAnalysis.DataJson and read into their prompts).
     public class AiPlaybook
@@ -139,6 +197,8 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
 
     public class AiPostResponse : AiPostListItem
     {
+        // Joud's newest picture run for this post (live, or how the last ended).
+        public AiRunListItem? ImageRun { get; set; }
         public string Idea { get; set; } = string.Empty;
         public string? Audience { get; set; }
         public string? Goal { get; set; }
@@ -302,7 +362,8 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
         public DateTime Day { get; set; }
         public bool IsScheduled { get; set; }
         public AiRunStatus Status { get; set; }
-        // gather | scan | analysis | ideas | review | fetch
+        // gather | scan | analysis | ideas | review | fetch | discover
+        // | draw | check1..3 | fix1..2 (Image)
         public string? Step { get; set; }
         public string? Error { get; set; }
         public string? TriggeredByName { get; set; }

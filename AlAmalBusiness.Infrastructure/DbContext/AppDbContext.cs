@@ -68,6 +68,8 @@ public class AppDbContext : IdentityDbContext<User>
       public DbSet<AiPostImage> AiPostImages { get; set; }
       public DbSet<AiTemplate> AiTemplates { get; set; }
       public DbSet<AiAnalysis> AiAnalyses { get; set; }
+      public DbSet<AiAnalysisMessage> AiAnalysisMessages { get; set; }
+      public DbSet<AiDecision> AiDecisions { get; set; }
       public DbSet<AiUsage> AiUsages { get; set; }
       public DbSet<AiTeamSettings> AiTeamSettings { get; set; }
       public DbSet<AiCompetitor> AiCompetitors { get; set; }
@@ -774,6 +776,19 @@ public class AppDbContext : IdentityDbContext<User>
 
         modelBuilder.Entity<AiAnalysis>().HasIndex(a => new { a.Kind, a.Id });
 
+        modelBuilder.Entity<AiAnalysisMessage>()
+            .HasOne(m => m.Analysis).WithMany().HasForeignKey(m => m.AnalysisId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<AiAnalysisMessage>()
+            .HasOne(m => m.Actor).WithMany().HasForeignKey(m => m.ActorId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<AiAnalysisMessage>().HasIndex(m => new { m.AnalysisId, m.Id });
+
+        modelBuilder.Entity<AiDecision>().Property(d => d.Text).HasMaxLength(500);
+        modelBuilder.Entity<AiDecision>()
+            .HasOne(d => d.Analysis).WithMany().HasForeignKey(d => d.AnalysisId).OnDelete(DeleteBehavior.SetNull);
+        modelBuilder.Entity<AiDecision>()
+            .HasOne(d => d.CreatedBy).WithMany().HasForeignKey(d => d.CreatedById).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<AiDecision>().HasIndex(d => d.IsActive);
+
         modelBuilder.Entity<AiCompetitor>().Property(c => c.Name).HasMaxLength(200);
         modelBuilder.Entity<AiCompetitor>().Property(c => c.InstagramUsername).HasMaxLength(100);
         modelBuilder.Entity<AiCompetitor>().Property(c => c.FacebookUrl).HasMaxLength(300);
@@ -789,6 +804,7 @@ public class AppDbContext : IdentityDbContext<User>
             .IsUnique()
             .HasFilter("[IsScheduled] = 1");
         modelBuilder.Entity<AiRun>().HasIndex(r => new { r.Kind, r.Id });
+        modelBuilder.Entity<AiRun>().HasIndex(r => r.PostId);
         modelBuilder.Entity<AiRun>().Property(r => r.Day).HasColumnType("date");
         modelBuilder.Entity<AiRun>().Property(r => r.Step).HasMaxLength(40);
         modelBuilder.Entity<AiRun>().Property(r => r.Error).HasMaxLength(1000);

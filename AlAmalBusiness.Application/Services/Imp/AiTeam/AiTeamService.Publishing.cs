@@ -31,82 +31,6 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         private const int HashtagMax = 30;
         private static readonly TimeSpan ScheduleAhead = TimeSpan.FromDays(60);
 
-        public async Task<AiTeamResult<AiPostResponse>> MakeImageAsync(int id, string? note = null, string? userId = null, int? templateId = null)
-        {
-            note = string.IsNullOrWhiteSpace(note) ? null : Clip(note.Trim(), 1000);
-            if (!_images.IsEnabled)
-                return new AiTeamResult<AiPostResponse> { NotConfigured = true, Error = "Joud can't make images yet: no Gemini API key is set (Gemini:ApiKey)." };
-            var post = await _repo.GetPostForUpdateAsync(id);
-            if (post == null) return AiTeamResult<AiPostResponse>.Missing();
-            if (post.Status != AiPostStatus.Ready) return AiTeamResult<AiPostResponse>.Fail("Only a finished post that isn't scheduled or published gets a new image.");
-
-            var settings = await _repo.GetSettingsAsync();
-            if (await _repo.SpentSinceAsync(MonthStart) >= settings.MonthlyBudgetUsd)
-                return AiTeamResult<AiPostResponse>.Fail($"This month's AI budget ({settings.MonthlyBudgetUsd:0.00} USD) is used up.");
-
-            // Which template: as asked (0 = none), else the post's own, and a
-            // post's first picture without one gets the default template.
-            AiTemplate? template = null;
-            if (templateId > 0)
-            {
-                template = await _repo.GetTemplateAsync(templateId.Value);
-                if (template == null || !template.IsActive) return AiTeamResult<AiPostResponse>.Fail("That template isn't available any more.");
-            }
-            else if (templateId == null && post.TemplateId != null)
-            {
-                template = await _repo.GetTemplateAsync(post.TemplateId.Value);
-            }
-            else if (templateId == null && post.ImageKey == null)
-            {
-                var d = await _repo.GetDefaultTemplateAsync();
-                if (d != null) template = await _repo.GetTemplateAsync(d.Id);
-            }
-            post.TemplateId = template?.Id;
-
-            // The owner's note goes into the thread first, so it stays even if
-            // the picture then fails; the prompt carries her last few notes, so
-            // a fix asked for earlier isn't undone by the next one.
-            if (note != null)
-                await _repo.AddEventAsync(new AiPostEvent { PostId = post.Id, Kind = AiPostEventKind.ImageFeedback, ActorId = userId, Text = note });
-            var notes = (await GetPostAsync(post.Id))?.Events
-                .Where(e => e.Kind == AiPostEventKind.ImageFeedback && !string.IsNullOrWhiteSpace(e.Text))
-                .Select(e => e.Text)
-                .TakeLast(4)
-                .ToList() ?? [];
-
-            // The post takes the template's shape (square, portrait or wide),
-            // so nothing of the template is cut off.
-            var aspect = template == null ? "4:5" : _images.AspectOf(template.Bytes);
-            var prompt = ImagePrompt(post, notes, template, aspect, (await LatestPlaybookAsync())?.ForJoud);
-            var result = template == null
-                ? await _images.GenerateAsync(prompt)
-                : await _images.GenerateAsync(prompt, [new AiImageInput { Bytes = template.Bytes, ContentType = template.ContentType }], addLogo: !template.HasLogo, aspect: aspect);
-            await _repo.AddUsageAsync(new AiUsage
-            {
-                Member = AiMember.Designer,
-                Model = result.Model,
-                Task = "image",
-                PostId = post.Id,
-                CostUsd = result.CostUsd,
-                Failed = !result.Success,
-            });
-            if (!result.Success) return AiTeamResult<AiPostResponse>.Fail(result.Error ?? "The image could not be made. Try again.");
-
-            var image = new AiPostImage { PostId = post.Id, Bytes = result.Bytes, ContentType = result.ContentType, Prompt = Clip(prompt, 4000) };
-            await _repo.SavePostImageAsync(image);
-            post.ImageKey = image.Key;
-            post.UpdatedAt = AppClock.Now;
-            await _repo.SaveChangesAsync();
-            await _repo.AddEventAsync(new AiPostEvent
-            {
-                PostId = post.Id,
-                Kind = AiPostEventKind.Image,
-                Member = AiMember.Designer,
-                Text = note != null ? "عدّلتُ الصورة حسب ملاحظتك، وعليها شعار المستشفى." : "جهّزتُ صورة المنشور وعليها شعار المستشفى.",
-            });
-            return AiTeamResult<AiPostResponse>.Ok((await GetPostAsync(post.Id))!);
-        }
-
         public async Task<AiTeamResult<AiPostResponse>> PublishAsync(int id, AiPublishDTO dto, string userId)
         {
             var target = Targets.FirstOrDefault(t => string.Equals(t, dto.Target?.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -265,7 +189,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             _ => "Vertical 4:5 composition",
         };
 
-        private static string ImagePrompt(AiPost post, IReadOnlyList<string> ownerNotes, AiTemplate? template, string aspect = "4:5", IReadOnlyList<string>? market = null)
+        private static string ImagePrompt(AiPost post, IReadOnlyList<string> ownerNotes, AiTemplate? template, string aspect = "4:5", IReadOnlyList<string>? market = null, IReadOnlyList<string>? decisions = null)
         {
             AiDesignBrief? d = null;
             if (!string.IsNullOrEmpty(post.DesignJson))
@@ -297,6 +221,10 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 $"Scene: {idea}\n" +
                 $"Topic of the post: {post.Title} ({post.Procedure}).\n" +
                 $"Colours and mood: {palette}; natural soft light, warm, caring, professional, clean composition.\n" +
+                // Against the "AI look" the owner complained about.
+                "Photographic style: a real editorial photograph, shot on a full-frame camera with a 50mm lens, natural window light, " +
+                "true-to-life skin texture, correct anatomy and hands, candid and authentic, shallow depth of field; " +
+                "not an illustration, not 3D, not CGI, not glossy or over-smoothed, no stock-photo cliché.\n" +
                 (template == null
                     ? "Rules: absolutely no text, letters, numbers, signs, logos or watermarks anywhere in the image. "
                     : "Rules: no new text, letters, numbers, signs, logos or watermarks beyond what the template already has. ") +
@@ -309,6 +237,11 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                     "\nWhat works visually in the local market (the analyst's advice, may be in Arabic; use it where it fits, " +
                     "never copy a competitor's design, and the template, the corrections below and the rules come first):\n- " +
                     string.Join("\n- ", market.Take(6))) +
+                // The owner's standing decisions for Joud: above the advice,
+                // below the rules.
+                (decisions == null || decisions.Count == 0 ? "" :
+                    "\nThe hospital management's standing decisions for its designs (may be in Arabic; follow them, " +
+                    "they outrank the analyst's advice but never the rules):\n- " + string.Join("\n- ", decisions)) +
                 // The owner's corrections (often Arabic) outrank the scene above,
                 // never the rules.
                 (ownerNotes.Count == 0 ? "" :

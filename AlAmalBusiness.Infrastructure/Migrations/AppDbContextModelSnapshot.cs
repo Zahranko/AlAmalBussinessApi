@@ -61,6 +61,42 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.ToTable("AiAnalyses");
                 });
 
+            modelBuilder.Entity("AlAmalBusiness.Domain.Models.AiTeam.AiAnalysisMessage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ActorId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("AnalysisId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("FromOwner")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ProposalsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("AnalysisId", "Id");
+
+                    b.ToTable("AiAnalysisMessages");
+                });
+
             modelBuilder.Entity("AlAmalBusiness.Domain.Models.AiTeam.AiCompetitor", b =>
                 {
                     b.Property<int>("Id")
@@ -112,6 +148,54 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("AiCompetitors");
+                });
+
+            modelBuilder.Entity("AlAmalBusiness.Domain.Models.AiTeam.AiDecision", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AnalysisId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("Member")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MessageId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ProposalIndex")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("RetiredAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AnalysisId");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("IsActive");
+
+                    b.ToTable("AiDecisions");
                 });
 
             modelBuilder.Entity("AlAmalBusiness.Domain.Models.AiTeam.AiPost", b =>
@@ -313,6 +397,9 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
 
+                    b.Property<byte[]>("SourceBytes")
+                        .HasColumnType("varbinary(max)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Key")
@@ -359,6 +446,9 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.Property<int>("Kind")
                         .HasColumnType("int");
 
+                    b.Property<int?>("PostId")
+                        .HasColumnType("int");
+
                     b.Property<string>("ScanText")
                         .HasColumnType("nvarchar(max)");
 
@@ -378,6 +468,8 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AnalysisId");
+
+                    b.HasIndex("PostId");
 
                     b.HasIndex("TriggeredById");
 
@@ -2733,6 +2825,41 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("CreatedById")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CreatedBy");
+                });
+
+            modelBuilder.Entity("AlAmalBusiness.Domain.Models.AiTeam.AiAnalysisMessage", b =>
+                {
+                    b.HasOne("AlAmalBusiness.Domain.Models.User", "Actor")
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("AlAmalBusiness.Domain.Models.AiTeam.AiAnalysis", "Analysis")
+                        .WithMany()
+                        .HasForeignKey("AnalysisId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Actor");
+
+                    b.Navigation("Analysis");
+                });
+
+            modelBuilder.Entity("AlAmalBusiness.Domain.Models.AiTeam.AiDecision", b =>
+                {
+                    b.HasOne("AlAmalBusiness.Domain.Models.AiTeam.AiAnalysis", "Analysis")
+                        .WithMany()
+                        .HasForeignKey("AnalysisId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("AlAmalBusiness.Domain.Models.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Analysis");
 
                     b.Navigation("CreatedBy");
                 });

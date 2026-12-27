@@ -67,4 +67,42 @@ namespace AlAmalBusiness.Domain.Models.AiTeam
         public DateTime? LastDiscoveryAt { get; set; }
         public DateTime UpdatedAt { get; set; } = AppClock.Now;
     }
+
+    // The owner's conversation with ريم about one of her analyses (added
+    // 2026-12-27). FromOwner = an Admin wrote it (ActorId), otherwise ريم.
+    public class AiAnalysisMessage
+    {
+        public int Id { get; set; }
+        public int AnalysisId { get; set; }
+        public AiAnalysis? Analysis { get; set; }
+        public bool FromOwner { get; set; }
+        public string? ActorId { get; set; }
+        public User? Actor { get; set; }
+        public string Text { get; set; } = string.Empty;
+        // ريم's proposed decisions in that answer (JSON list of
+        // {member, text}); nothing is decided until the owner agrees.
+        public string? ProposalsJson { get; set; }
+        public DateTime CreatedAt { get; set; } = AppClock.Now;
+    }
+
+    // A standing decision the owner agreed with ريم: every member it names
+    // (Member null = the whole team) reads it in every prompt, above any
+    // advice, until the owner retires it.
+    public class AiDecision
+    {
+        public int Id { get; set; }
+        public AiMember? Member { get; set; }
+        public string Text { get; set; } = string.Empty;
+        public bool IsActive { get; set; } = true;
+        // Where it was agreed: the analysis, and ريم's message and which of
+        // her proposals (null when the owner wrote it himself).
+        public int? AnalysisId { get; set; }
+        public AiAnalysis? Analysis { get; set; }
+        public int? MessageId { get; set; }
+        public int? ProposalIndex { get; set; }
+        public string? CreatedById { get; set; }
+        public User? CreatedBy { get; set; }
+        public DateTime CreatedAt { get; set; } = AppClock.Now;
+        public DateTime? RetiredAt { get; set; }
+    }
 }

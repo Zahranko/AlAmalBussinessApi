@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -26,6 +27,8 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         // with free text: search results carry citations, which structured
         // outputs don't take, so a request never has both.
         public int MaxWebSearches { get; set; }
+        // Pictures the model looks at, before the user text (جود's check).
+        public IReadOnlyList<AiImageInput>? Images { get; set; }
     }
 
     public class AiModelResult

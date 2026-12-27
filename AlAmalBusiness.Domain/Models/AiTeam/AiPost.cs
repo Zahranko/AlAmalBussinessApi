@@ -85,6 +85,10 @@ namespace AlAmalBusiness.Domain.Models.AiTeam
         public AiPost? Post { get; set; }
         public string ContentType { get; set; } = "image/jpeg";
         public byte[] Bytes { get; set; } = Array.Empty<byte>();
+        // The same picture without the logo the server adds (JPEG, post
+        // size): what an owner's note edits next time, so a fix changes this
+        // picture instead of starting over. Null on images before 2026-12-27.
+        public byte[]? SourceBytes { get; set; }
         // What the image model was asked for.
         public string Prompt { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; } = AppClock.Now;

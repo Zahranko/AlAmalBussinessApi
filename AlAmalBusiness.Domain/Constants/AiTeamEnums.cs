@@ -100,6 +100,9 @@ namespace AlAmalBusiness.Domain.Constants
         // لمى searches the market for women's-care competitors in Jordan and
         // adds the new ones to the watch list (also weekly inside Daily).
         Discover = 2,
+        // جود makes a post's picture in the background (added 2026-12-27):
+        // draw, look at it, fix it, up to MaxImageFixes times (AiRun.PostId).
+        Image = 3,
     }
 
     public enum AiRunStatus

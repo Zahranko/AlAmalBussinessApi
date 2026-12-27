@@ -152,11 +152,13 @@ var useGemini = aiProvider == "gemini"
     || (string.IsNullOrEmpty(aiProvider)
         && string.IsNullOrWhiteSpace(builder.Configuration["Anthropic:ApiKey"])
         && !string.IsNullOrWhiteSpace(builder.Configuration["Gemini:ApiKey"]));
+// Gemini:BaseUrl only for a local test double; production uses Google.
+var geminiBase = string.IsNullOrWhiteSpace(builder.Configuration["Gemini:BaseUrl"]) ? "https://generativelanguage.googleapis.com/" : builder.Configuration["Gemini:BaseUrl"]!.TrimEnd('/') + "/";
 if (useGemini)
 {
     builder.Services.AddHttpClient<AlAmalBusiness.Api.AiTeam.GeminiModelClient>(http =>
     {
-        http.BaseAddress = new Uri("https://generativelanguage.googleapis.com/");
+        http.BaseAddress = new Uri(geminiBase);
         http.Timeout = TimeSpan.FromSeconds(180);
     });
     builder.Services.AddSingleton<AlAmalBusiness.Application.Services.Interface.AiTeam.IAiModelClient>(sp =>
@@ -180,7 +182,7 @@ builder.Services.AddHostedService<AlAmalBusiness.Api.AiTeam.AiTeamWorker>();
 // جود's post images (Gemini; blank Gemini:ApiKey = off) — see GeminiImageClient.
 builder.Services.AddHttpClient<AlAmalBusiness.Application.Services.Interface.AiTeam.IAiImageClient, AlAmalBusiness.Api.AiTeam.GeminiImageClient>(http =>
 {
-    http.BaseAddress = new Uri("https://generativelanguage.googleapis.com/");
+    http.BaseAddress = new Uri(geminiBase);
     http.Timeout = TimeSpan.FromSeconds(120);
 });
 builder.Services.AddScoped<AlAmalBusiness.Application.Services.Interface.Profile.IProfileService, AlAmalBusiness.Application.Services.Imp.Profile.ProfileService>();

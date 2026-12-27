@@ -138,6 +138,24 @@ namespace AlAmalBusiness.Api.Area.AiTeam.Controllers
         public async Task<ActionResult<AiCampaignsOverview>> Campaigns([FromQuery] bool refresh = false) =>
             Ok(await _team.GetCampaignsOverviewAsync(refresh));
 
+        // ---------- talking with Reem, decisions ----------
+
+        [HttpGet("analyses/{id:int}/chat")]
+        public async Task<IActionResult> GetChat(int id) => Answer(await _team.GetAnalysisChatAsync(id));
+
+        // Waits for Reem's answer (a few seconds) and returns the whole chat.
+        [HttpPost("analyses/{id:int}/chat")]
+        public async Task<IActionResult> SendChat(int id, AiChatMessageDTO dto) => Answer(await _team.SendAnalysisChatAsync(id, dto.Text, UserId));
+
+        [HttpGet("decisions")]
+        public async Task<ActionResult<List<AiDecisionResponse>>> Decisions() => Ok(await _team.GetDecisionsAsync());
+
+        [HttpPost("decisions")]
+        public async Task<IActionResult> AddDecision(AiDecisionDTO dto) => Answer(await _team.AddDecisionAsync(dto, UserId));
+
+        [HttpDelete("decisions/{id:int}")]
+        public async Task<IActionResult> RetireDecision(int id) => Answer(await _team.RetireDecisionAsync(id));
+
         // ---------- background runs ----------
 
         // Queues a run (Daily or Campaigns) and answers at once; the console

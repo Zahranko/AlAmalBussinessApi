@@ -56,5 +56,7 @@ namespace AlAmalBusiness.Domain.Models.AiTeam
         public int? AnalysisId { get; set; }
         public AiAnalysis? Analysis { get; set; }
         public int IdeasCreated { get; set; }
+        // Image: the post whose picture this run makes.
+        public int? PostId { get; set; }
     }
 }
