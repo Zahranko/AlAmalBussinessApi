@@ -69,8 +69,14 @@ namespace AlAmalBusiness.Api.AiTeam
                 if (head.Count <= 2 || size <= (wide ? 40 : 54)) break;
                 size -= 6;
             }
+            head = Balance(headline, head, heavyShaper, maxWidth);
             var subSize = Math.Max(wide ? 26f : 32f, size * 0.5f);
-            var sub = subline.Length == 0 ? new List<Line>() : Wrap(subline, new SKFont(Regular.Value, subSize), regularShaper, maxWidth).Take(3).ToList();
+            var sub = new List<Line>();
+            if (subline.Length > 0)
+            {
+                var subFont = new SKFont(Regular.Value, subSize);
+                sub = Balance(subline, Wrap(subline, subFont, regularShaper, maxWidth), regularShaper, maxWidth).Take(3).ToList();
+            }
             var headGap = size * 1.18f;
             var subGap = subSize * 1.4f;
             var badgeSize = wide ? 24f : 30f;
@@ -161,6 +167,26 @@ namespace AlAmalBusiness.Api.AiTeam
             }
             if (current.Length > 0) lines.Add(new Line(current, font, shaper, Measure(current, font, shaper)));
             return lines;
+        }
+
+        // Greedy wrapping fills the first lines and can leave one word alone on
+        // the last ("... في وحدة أطفال / الأنابيب"). Keep the same number of
+        // lines but find the narrowest width that still fits them, so the
+        // lines come out about even.
+        private static List<Line> Balance(string text, List<Line> lines, SKShaper shaper, float maxWidth)
+        {
+            if (lines.Count < 2) return lines;
+            var font = lines[0].Font;
+            float lo = lines.Max(l => l.Width) / lines.Count, hi = maxWidth;
+            var best = lines;
+            for (var i = 0; i < 12 && hi - lo > 2; i++)
+            {
+                var mid = (lo + hi) / 2;
+                var tryLines = Wrap(text, font, shaper, mid);
+                if (tryLines.Count <= lines.Count && tryLines.All(l => l.Width <= maxWidth)) { best = tryLines; hi = mid; }
+                else lo = mid;
+            }
+            return best;
         }
 
         // HarfBuzz shapes one direction at a time and does no bidi, so a line

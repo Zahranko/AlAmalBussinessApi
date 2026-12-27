@@ -274,7 +274,12 @@ namespace AlAmalBusiness.Api.AiTeam
 
             const float margin = 40, pad = 18, logoHeight = 130;
             var logoTop = Height - margin - logoHeight - pad * 2;
-            if (text != null) PostText.Draw(canvas, Width, Height, text, addLogo ? logoTop : Height - margin);
+            // No plate means the template brings the logo, and with it its own
+            // footer (the contact bar with phone, address, website) along the
+            // bottom. The words must end above it: they used to run down to
+            // Height - 40 and sat on the bar. Its band is about the bottom 10%.
+            var templateFooter = Height * 0.12f;
+            if (text != null) PostText.Draw(canvas, Width, Height, text, addLogo ? logoTop : Height - templateFooter);
 
             if (!addLogo)
             {
