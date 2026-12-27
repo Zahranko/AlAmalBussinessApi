@@ -122,8 +122,15 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 DailyHour = s.DailyHour,
                 DailyIdeas = s.DailyIdeas,
                 DailyWebSearches = s.DailyWebSearches,
+                BrandPrimary = s.BrandPrimary,
+                BrandSecondary = s.BrandSecondary,
+                BrandAccent = s.BrandAccent,
+                BrandGuide = s.BrandGuide,
             };
         }
+
+        private static bool IsHex(string? c) =>
+            c is { Length: 7 } && c[0] == '#' && c.Skip(1).All(Uri.IsHexDigit);
 
         public async Task<AiTeamResult<AiTeamSettingsDTO>> SaveSettingsAsync(AiTeamSettingsDTO dto)
         {
@@ -136,6 +143,9 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             if (dto.DailyHour is < 5 or > 22) return AiTeamResult<AiTeamSettingsDTO>.Fail("The morning cycle's hour must be between 5 and 22.");
             if (dto.DailyIdeas is < 1 or > 3) return AiTeamResult<AiTeamSettingsDTO>.Fail("Salma proposes 1 to 3 ideas a day.");
             if (dto.DailyWebSearches is < 0 or > 5) return AiTeamResult<AiTeamSettingsDTO>.Fail("Web searches per day must be between 0 and 5.");
+            foreach (var c in new[] { dto.BrandPrimary, dto.BrandSecondary, dto.BrandAccent })
+                if (c != null && !IsHex(c.Trim())) return AiTeamResult<AiTeamSettingsDTO>.Fail("Brand colours are written like #00557A.");
+            if (dto.BrandGuide != null && dto.BrandGuide.Trim().Length > 2000) return AiTeamResult<AiTeamSettingsDTO>.Fail("The brand rules are too long (2000 characters at most).");
 
             var s = await _repo.GetSettingsAsync();
             s.ClinicBrief = brief;
@@ -145,6 +155,10 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             s.DailyHour = dto.DailyHour;
             s.DailyIdeas = dto.DailyIdeas;
             s.DailyWebSearches = dto.DailyWebSearches;
+            if (dto.BrandPrimary != null) s.BrandPrimary = dto.BrandPrimary.Trim().ToUpperInvariant();
+            if (dto.BrandSecondary != null) s.BrandSecondary = dto.BrandSecondary.Trim().ToUpperInvariant();
+            if (dto.BrandAccent != null) s.BrandAccent = dto.BrandAccent.Trim().ToUpperInvariant();
+            if (dto.BrandGuide != null) s.BrandGuide = dto.BrandGuide.Trim();
             await _repo.SaveSettingsAsync(s);
             return AiTeamResult<AiTeamSettingsDTO>.Ok(await GetSettingsAsync());
         }
@@ -347,7 +361,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             var playbook = await LatestPlaybookAsync();
             var copy = await Run(AiMember.Copywriter, "caption", post.Id, AiTeamPrompts.Copywriter, brief + PlaybookFor(playbook, AiMember.Copywriter) + await DecisionsForAsync(AiMember.Copywriter), AiTeamPrompts.CopySchema, 2500, "low");
             if (copy.Error != null) return AiTeamResult<AiPostResponse>.Fail(copy.Error);
-            var design = await Run(AiMember.Designer, "design", post.Id, AiTeamPrompts.Designer, brief + PlaybookFor(playbook, AiMember.Designer) + await DecisionsForAsync(AiMember.Designer), AiTeamPrompts.DesignSchema, 2000, "low");
+            var design = await Run(AiMember.Designer, "design", post.Id, AiTeamPrompts.Designer, brief + PlaybookFor(playbook, AiMember.Designer) + await JoudContextAsync() + await DecisionsForAsync(AiMember.Designer), AiTeamPrompts.DesignSchema, 2000, "low");
             if (design.Error != null)
             {
                 await _repo.AddUsageAsync(copy.Usage!);
@@ -546,6 +560,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             Report = a.Report,
             CreatedAt = a.CreatedAt,
             Playbook = PlaybookOf(a),
+            Style = StyleOf(a),
         };
 
         private static T Fill<T>(T item, AiPost p) where T : AiPostListItem

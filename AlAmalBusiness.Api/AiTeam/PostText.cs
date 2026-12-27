@@ -20,8 +20,13 @@ namespace AlAmalBusiness.Api.AiTeam
         private static readonly Lazy<SKTypeface> Heavy = new(() => Load("AiTeam.Tajawal-ExtraBold.ttf"));
         private static readonly Lazy<SKTypeface> Regular = new(() => Load("AiTeam.Tajawal-Medium.ttf"));
 
-        private static readonly SKColor Navy = new(0x12, 0x30, 0x5a);
-        private static readonly SKColor Brand = new(0x1f, 0x5f, 0x9e);
+        private static readonly SKColor Navy = new(0x00, 0x55, 0x7a);
+
+        private static SKColor Color(string? hex, SKColor fallback) =>
+            hex != null && SKColor.TryParse(hex, out var c) ? c.WithAlpha(255) : fallback;
+
+        private static SKColor Mix(SKColor a, SKColor b, float t) => new(
+            (byte)(a.Red + (b.Red - a.Red) * t), (byte)(a.Green + (b.Green - a.Green) * t), (byte)(a.Blue + (b.Blue - a.Blue) * t));
 
         private static SKTypeface Load(string name)
         {
@@ -45,6 +50,9 @@ namespace AlAmalBusiness.Api.AiTeam
             var place = text.Place is "top" or "middle" ? text.Place : "bottom";
             var light = text.Tone != "dark";
             var wide = width > height * 1.4f; // 16:9: less room, smaller words
+            var navy = Color(text.Primary, Navy);
+            var brand = navy;
+            var cream = Color(text.Accent, SKColors.White);
 
             const float side = 72;
             var maxWidth = width - side * 2 - (place == "middle" ? 48 : 0);
@@ -77,7 +85,8 @@ namespace AlAmalBusiness.Api.AiTeam
             };
 
             // The shade or panel first, so the words always read.
-            var ink = light ? new SKColor(8, 22, 42) : SKColors.White;
+            // The shade: the brand colour taken very dark, or the cream.
+            var ink = light ? Mix(navy, SKColors.Black, 0.72f) : cream;
             if (place == "middle")
             {
                 using var panel = new SKPaint { Color = ink.WithAlpha(light ? (byte)150 : (byte)215), IsAntialias = true };
@@ -100,7 +109,7 @@ namespace AlAmalBusiness.Api.AiTeam
             var rtl = HasArabic(headline);
             var align = place == "middle" ? SKTextAlign.Center : rtl ? SKTextAlign.Right : SKTextAlign.Left;
             var x = align switch { SKTextAlign.Center => width / 2f, SKTextAlign.Right => width - side, _ => side };
-            var color = light ? SKColors.White : Navy;
+            var color = light ? SKColors.White : navy;
             var y = top;
 
             if (badgeH > 0)
@@ -108,9 +117,9 @@ namespace AlAmalBusiness.Api.AiTeam
                 var font = new SKFont(Regular.Value, badgeSize);
                 var w = Measure(badge, font, regularShaper) + badgeSize * 1.3f;
                 var left = align switch { SKTextAlign.Center => x - w / 2, SKTextAlign.Right => x - w, _ => x };
-                using (var pill = new SKPaint { Color = light ? SKColors.White : Brand, IsAntialias = true })
+                using (var pill = new SKPaint { Color = light ? SKColors.White : brand, IsAntialias = true })
                     canvas.DrawRoundRect(SKRect.Create(left, y, w, badgeH), badgeH / 2, badgeH / 2, pill);
-                using var bp = new SKPaint { Color = light ? Brand : SKColors.White, IsAntialias = true };
+                using var bp = new SKPaint { Color = light ? brand : SKColors.White, IsAntialias = true };
                 DrawLine(canvas, new Line(badge, font, regularShaper, w - badgeSize * 1.3f), left + w / 2, y + badgeH / 2 + Middle(font), SKTextAlign.Center, bp);
                 y += badgeH + 22;
             }

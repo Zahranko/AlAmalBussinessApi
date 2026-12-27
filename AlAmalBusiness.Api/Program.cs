@@ -169,6 +169,9 @@ else
     builder.Services.AddSingleton<AlAmalBusiness.Application.Services.Interface.AiTeam.IAiModelClient, AlAmalBusiness.Api.AiTeam.AnthropicModelClient>();
 }
 // Facebook / Instagram reads for the AI team (Meta section; blank AccessToken = off).
+// Post pictures from Instagram's CDN for ريم's study: no token on this one.
+builder.Services.AddHttpClient("meta-cdn", http => http.Timeout = TimeSpan.FromSeconds(20))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<AlAmalBusiness.Application.Services.Interface.AiTeam.IMetaClient, AlAmalBusiness.Api.AiTeam.MetaGraphClient>(http =>
 {
     var version = builder.Configuration["Meta:GraphVersion"]?.Trim();

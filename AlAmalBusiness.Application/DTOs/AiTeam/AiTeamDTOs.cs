@@ -64,6 +64,8 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
         public DateTime CreatedAt { get; set; }
         // Competitors: ريم's advice per member, null on older reports.
         public AiPlaybook? Playbook { get; set; }
+        // Style: ريم's lessons for جود from the market's best pictures.
+        public AiStyleGuide? Style { get; set; }
     }
 
     // ---------- talking with Reem, decisions (2026-12-27) ----------
@@ -155,6 +157,31 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
         public int DailyIdeas { get; set; }
         // 0-5; 0 = no web search (Instagram only).
         public int DailyWebSearches { get; set; }
+        // The brand (#RRGGBB and rules); null on save = keep.
+        public string? BrandPrimary { get; set; }
+        public string? BrandSecondary { get; set; }
+        public string? BrandAccent { get; set; }
+        public string? BrandGuide { get; set; }
+    }
+
+    // ريم's lesson for جود from the market's best post pictures (an
+    // AiAnalysis of Kind Style; DataJson). ForJoud is Arabic for her brief;
+    // ImageRules / Avoid are English, for the picture model and her check.
+    public class AiStyleGuide
+    {
+        public List<string> ForJoud { get; set; } = new();
+        public List<string> ImageRules { get; set; } = new();
+        public List<string> Avoid { get; set; } = new();
+        public List<AiStyleExample> Examples { get; set; } = new();
+        public string? Message { get; set; }
+    }
+
+    public class AiStyleExample
+    {
+        public string Account { get; set; } = string.Empty;
+        public string? Url { get; set; }
+        public decimal? EngagementRate { get; set; }
+        public string Lesson { get; set; } = string.Empty;
     }
 
     public class AiPostListItem
@@ -413,6 +440,9 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
         // Reel / Carousel / Image / Video
         public string? Type { get; set; }
         public string? Url { get; set; }
+        // The picture (or a video's cover) on Instagram's CDN: expires, used
+        // only by ريم's study in the same run.
+        public string? ImageUrl { get; set; }
     }
 
     public class AiScanAccount
@@ -461,6 +491,9 @@ namespace AlAmalBusiness.Application.DTOs.AiTeam
         public List<AiRunListItem> Runs { get; set; } = new();
         // The newest run in full (even a failed one, so the page says why).
         public AiRunResponse? Latest { get; set; }
+        // ريم's latest picture study for جود, and her newest study run.
+        public AiAnalysisResponse? Style { get; set; }
+        public AiRunListItem? StudyRun { get; set; }
     }
 
     // ---------- ad campaigns ----------

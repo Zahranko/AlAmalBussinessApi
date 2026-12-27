@@ -65,7 +65,21 @@ namespace AlAmalBusiness.Domain.Models.AiTeam
         // When لمى last searched the market for new competitors; the morning
         // cycle repeats it once a week (null = never, so the next run does).
         public DateTime? LastDiscoveryAt { get; set; }
+        // The hospital's brand for جود (added 2026-12-27): three colours as
+        // #RRGGBB (defaults are the logo's deep and sky blue, plus a warm
+        // cream for backgrounds) and free-text rules for how posts look.
+        public string BrandPrimary { get; set; } = "#00557A";
+        public string BrandSecondary { get; set; } = "#1B9BD7";
+        public string BrandAccent { get; set; } = "#F6EFE8";
+        public string BrandGuide { get; set; } = DefaultBrandGuide;
         public DateTime UpdatedAt { get; set; } = AppClock.Now;
+
+        public const string DefaultBrandGuide =
+            "الشعار: الأم والطفل بالأزرق الداكن والأزرق السماوي، يبقى في الزاوية السفلية اليسرى على خلفية بيضاء. " +
+            "الألوان: الأزرق الداكن للعناوين والأشكال الأساسية، الأزرق السماوي للمسات والتفاصيل، الكريمي الدافئ للخلفيات. " +
+            "الخط: Tajawal (عريض للعناوين). " +
+            "الصور: حقيقية ودافئة وفيها حنان وطمأنينة، إضاءة طبيعية ناعمة، مساحات هادئة، بدون زحمة عناصر. " +
+            "الإحساس: مستشفى نساء موثوق منذ عقود، راقٍ وبسيط، غير تجاري وغير صاخب.";
     }
 
     // The owner's conversation with ريم about one of her analyses (added

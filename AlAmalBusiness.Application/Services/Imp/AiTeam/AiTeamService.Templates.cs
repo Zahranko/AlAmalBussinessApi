@@ -69,7 +69,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             if (string.IsNullOrEmpty(name)) return AiTeamResult<AiTemplateResponse>.Fail("Give the template a name.");
             if (string.IsNullOrEmpty(brief)) return AiTeamResult<AiTemplateResponse>.Fail("Tell Joud what the template should look like.");
 
-            var prompt = TemplateCreatePrompt(brief);
+            var prompt = TemplateCreatePrompt(brief) + "\n" + BrandEn(await _repo.GetSettingsAsync());
             // The logo goes in as a picture so the design matches its colours;
             // the server then puts the real logo on, so it is never redrawn.
             var made = await MakeTemplateImageAsync(prompt, [_images.Logo], addLogo: true);
@@ -98,7 +98,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             var note = dto.Note?.Trim();
             if (string.IsNullOrEmpty(note)) return AiTeamResult<AiTemplateResponse>.Fail("Tell Joud what to improve.");
 
-            var prompt = TemplateEnhancePrompt(source, note, _images.AspectOf(source.Bytes));
+            var prompt = TemplateEnhancePrompt(source, note, _images.AspectOf(source.Bytes)) + "\n" + BrandEn(await _repo.GetSettingsAsync());
             var refs = new List<AiImageInput> { new() { Bytes = source.Bytes, ContentType = source.ContentType } };
             // A template without the logo gets the real one added afterwards.
             var made = await MakeTemplateImageAsync(prompt, refs, addLogo: !source.HasLogo, aspect: _images.AspectOf(source.Bytes));

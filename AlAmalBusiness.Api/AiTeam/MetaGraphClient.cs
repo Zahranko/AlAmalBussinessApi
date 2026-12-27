@@ -31,16 +31,19 @@ namespace AlAmalBusiness.Api.AiTeam
         };
 
         private const string PostFields =
-            "caption,like_count,comments_count,timestamp,media_type,media_product_type,permalink";
+            "caption,like_count,comments_count,timestamp,media_type,media_product_type,permalink,media_url,thumbnail_url";
 
         private readonly HttpClient _http;
         private readonly ILogger<MetaGraphClient> _logger;
         private readonly string? _igUserId;
         private readonly string? _adAccountId;
 
-        public MetaGraphClient(HttpClient http, IConfiguration config, ILogger<MetaGraphClient> logger)
+        private readonly IHttpClientFactory _factory;
+
+        public MetaGraphClient(HttpClient http, IHttpClientFactory factory, IConfiguration config, ILogger<MetaGraphClient> logger)
         {
             _http = http;
+            _factory = factory;
             _logger = logger;
             var token = config["Meta:AccessToken"]?.Trim();
             IsEnabled = !string.IsNullOrEmpty(token);
@@ -189,11 +192,47 @@ namespace AlAmalBusiness.Api.AiTeam
                         MediaType = Str(m, "media_type"),
                         ProductType = Str(m, "media_product_type"),
                         Permalink = Str(m, "permalink"),
+                        ImageUrl = Str(m, "media_type") == "VIDEO" ? Str(m, "thumbnail_url") ?? Str(m, "media_url") : Str(m, "media_url") ?? Str(m, "thumbnail_url"),
                     });
                 }
             }
             return account;
         }
+
+        // The CDN client ("meta-cdn" in Program.cs) has no Authorization
+        // header: _http carries the access token on every request.
+        public async Task<MetaResult<byte[]>> DownloadImageAsync(string url, CancellationToken ct = default)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+                !(uri.Host.EndsWith(".cdninstagram.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".fbcdn.net", StringComparison.OrdinalIgnoreCase)))
+                return MetaResult<byte[]>.Fail("Not an Instagram picture link.");
+            try
+            {
+                var http = _factory.CreateClient("meta-cdn");
+                using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
+                if (!response.IsSuccessStatusCode) return MetaResult<byte[]>.Fail($"Instagram's picture server answered {(int)response.StatusCode}.");
+                var type = response.Content.Headers.ContentType?.MediaType ?? "";
+                if (!type.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) return MetaResult<byte[]>.Fail("That link is not a picture.");
+                if (response.Content.Headers.ContentLength > MaxPicture) return MetaResult<byte[]>.Fail("The picture is too big.");
+                await using var stream = await response.Content.ReadAsStreamAsync(ct);
+                using var ms = new MemoryStream();
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await stream.ReadAsync(buffer, ct)) > 0)
+                {
+                    ms.Write(buffer, 0, read);
+                    if (ms.Length > MaxPicture) return MetaResult<byte[]>.Fail("The picture is too big.");
+                }
+                return MetaResult<byte[]>.Ok(ms.ToArray());
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                _logger.LogWarning(ex, "Couldn't download an Instagram picture");
+                return MetaResult<byte[]>.Fail("Instagram's picture server couldn't be reached.");
+            }
+        }
+
+        private const long MaxPicture = 8 * 1024 * 1024;
 
         // ---------- ad campaigns ----------
 

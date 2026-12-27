@@ -18,6 +18,8 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         public string? MediaType { get; set; }
         public string? ProductType { get; set; }
         public string? Permalink { get; set; }
+        // media_url, or a video's thumbnail_url (may be missing).
+        public string? ImageUrl { get; set; }
     }
 
     public class MetaIgAccount
@@ -100,6 +102,10 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         Task<MetaResult<MetaIgAccount>> GetInstagramAccountAsync(string username, int posts, CancellationToken ct = default);
         // Our own account's latest posts.
         Task<MetaResult<MetaIgAccount>> GetOwnInstagramAsync(int posts, CancellationToken ct = default);
+
+        // A post picture from Instagram's / Facebook's CDN (only those hosts,
+        // https, images up to 8 MB), fetched WITHOUT the access token.
+        Task<MetaResult<byte[]>> DownloadImageAsync(string url, CancellationToken ct = default);
         // Active and paused campaigns with their numbers over the last `days` days.
         Task<MetaResult<MetaCampaignReport>> GetCampaignsAsync(int days, CancellationToken ct = default);
 

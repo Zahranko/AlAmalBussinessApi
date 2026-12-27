@@ -89,6 +89,9 @@ namespace AlAmalBusiness.Domain.Constants
         Competitors = 1,
         // The hospital's own Facebook / Instagram ad campaigns.
         Campaigns = 2,
+        // ريم studies the market's best-performing post pictures and writes
+        // جود's style guide (added 2026-12-27).
+        Style = 3,
     }
 
     // A job that runs in the background, because it takes longer than a
@@ -105,6 +108,9 @@ namespace AlAmalBusiness.Domain.Constants
         // جود makes a post's picture in the background (added 2026-12-27):
         // draw, look at it, fix it, up to MaxImageFixes times (AiRun.PostId).
         Image = 3,
+        // ريم looks at the competitors' best post pictures and teaches جود
+        // (the style guide); also weekly inside Daily (added 2026-12-27).
+        Study = 4,
     }
 
     public enum AiRunStatus

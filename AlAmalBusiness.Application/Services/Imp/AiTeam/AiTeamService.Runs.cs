@@ -70,6 +70,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 Competitors = (await _repo.ListCompetitorsAsync(false)).Select(ToDto).ToList(),
                 Runs = runs.Select(r => Fill(new AiRunListItem(), r)).ToList(),
                 Latest = runs.Count == 0 ? null : await GetRunAsync(runs[0].Id),
+                Style = await _repo.GetLatestAnalysisAsync(AiAnalysisKind.Style) is { } style ? ToResponse(style) : null,
+                StudyRun = (await _repo.ListRunsAsync(AiRunKind.Study, 1)).Select(r => Fill(new AiRunListItem(), r)).FirstOrDefault(),
             };
         }
 
@@ -172,6 +174,10 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         {
             if (!_model.IsEnabled) return AiTeamResult<AiRunListItem>.Off();
             if (!Enum.IsDefined(kind)) return AiTeamResult<AiRunListItem>.Fail("Unknown run.");
+            // A picture run belongs to a post: POST posts/{id}/image.
+            if (kind == AiRunKind.Image) return AiTeamResult<AiRunListItem>.Fail("Ask for a picture from the post's page.");
+            if (kind == AiRunKind.Study && !_meta.CanReadInstagram)
+                return AiTeamResult<AiRunListItem>.Fail("Instagram is not connected: Reem needs the competitors' post pictures.");
             if (kind == AiRunKind.Campaigns && !_meta.CanReadAds)
                 return AiTeamResult<AiRunListItem>.Fail("The Facebook ad account is not connected yet.");
             if (await _repo.HasActiveRunAsync(kind, AppClock.Now - RunTimeout))
@@ -214,6 +220,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 if (run.Kind == AiRunKind.Daily) await DailyAsync(run);
                 else if (run.Kind == AiRunKind.Discover) await DiscoverRunAsync(run);
                 else if (run.Kind == AiRunKind.Image) await ImageRunAsync(run);
+                else if (run.Kind == AiRunKind.Study) await StudyRunAsync(run);
                 else await CampaignsAsync(run);
             }
             catch
@@ -277,24 +284,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 DiscoverText = found?.Text,
                 Found = found?.Added.Select(ToDto).ToList() ?? new(),
             };
-            foreach (var c in competitors)
-            {
-                var account = new AiScanAccount { CompetitorId = c.Id, Name = c.Name, Username = c.InstagramUsername };
-                if (_meta.CanReadInstagram && c.InstagramUsername != null)
-                {
-                    var ig = await _meta.GetInstagramAccountAsync(c.InstagramUsername, PostsPerAccount);
-                    if (ig.Success) FillAccount(account, ig.Item!);
-                    else account.Error = ig.Error;
-                }
-                data.Competitors.Add(account);
-            }
-            if (_meta.CanReadInstagram)
-            {
-                var own = await _meta.GetOwnInstagramAsync(PostsPerAccount);
-                data.Own = new AiScanAccount { Name = "مستشفى الأمل" };
-                if (own.Success) FillAccount(data.Own, own.Item!);
-                else data.Own.Error = own.Error;
-            }
+            await GatherAsync(competitors, data);
             run.DataJson = JsonSerializer.Serialize(data);
 
             var anyPosts = data.Competitors.Any(a => a.Posts.Count > 0);
@@ -375,6 +365,15 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             await _repo.AddUsageAsync(reem.Usage!);
             run.AnalysisId = analysis.Id;
             await _repo.SaveChangesAsync();
+
+            // 3b. once a week Reem studies the best pictures and trains Joud;
+            // a failure here doesn't fail the morning.
+            if (anyPosts && await ShouldStudyAsync())
+            {
+                await Step(run, "study");
+                var (style, styleError) = await StudyAsync(data, run.TriggeredById);
+                if (style == null) run.Error = Clip("Reem's picture study: " + styleError, 1000);
+            }
 
             // 4. Salma's ideas
             await Step(run, "ideas");
@@ -570,6 +569,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                         : p.MediaType == "CAROUSEL_ALBUM" ? "Carousel"
                         : p.MediaType == "VIDEO" ? "Video" : "Image",
                     Url = p.Permalink,
+                    ImageUrl = p.ImageUrl,
                 })
                 .OrderByDescending(p => p.EngagementRate ?? -1)
                 .ThenByDescending(p => (p.Likes ?? 0) + (p.Comments ?? 0))

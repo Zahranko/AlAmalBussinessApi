@@ -822,6 +822,10 @@ public class AppDbContext : IdentityDbContext<User>
         modelBuilder.Entity<AiTeamSettings>().Property(s => s.Id).ValueGeneratedNever();
         modelBuilder.Entity<AiTeamSettings>().Property(s => s.MonthlyBudgetUsd).HasPrecision(8, 2);
         modelBuilder.Entity<AiTeamSettings>().Property(s => s.ChatbotUserName).HasMaxLength(256);
+        modelBuilder.Entity<AiTeamSettings>().Property(s => s.BrandPrimary).HasMaxLength(7).HasDefaultValue("#00557A");
+        modelBuilder.Entity<AiTeamSettings>().Property(s => s.BrandSecondary).HasMaxLength(7).HasDefaultValue("#1B9BD7");
+        modelBuilder.Entity<AiTeamSettings>().Property(s => s.BrandAccent).HasMaxLength(7).HasDefaultValue("#F6EFE8");
+        modelBuilder.Entity<AiTeamSettings>().Property(s => s.BrandGuide).HasMaxLength(2000).HasDefaultValue(AlAmalBusiness.Domain.Models.AiTeam.AiTeamSettings.DefaultBrandGuide);
 
         // ---------- Tickets ----------
 

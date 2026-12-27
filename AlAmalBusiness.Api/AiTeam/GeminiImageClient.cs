@@ -227,10 +227,22 @@ namespace AlAmalBusiness.Api.AiTeam
         // Cover-crop to 1080x1350, then (addLogo) the logo on a white rounded
         // plate, bottom-left, 40px in from the edges.
         // A template as uploaded: its own shape, longest side at most 1350.
-        internal static byte[] Shrink(byte[] picture)
+        public AiImageResult Thumb(byte[] picture, int maxSide)
+        {
+            try
+            {
+                return new AiImageResult { Success = true, Bytes = Shrink(picture, Math.Clamp(maxSide, 64, 1350)), ContentType = "image/jpeg", Model = _model };
+            }
+            catch (Exception)
+            {
+                return new AiImageResult { Error = "That is not a picture.", Model = _model };
+            }
+        }
+
+        internal static byte[] Shrink(byte[] picture, int maxSide = 1350)
         {
             using var source = SKBitmap.Decode(picture) ?? throw new InvalidOperationException("The picture could not be decoded.");
-            var scale = Math.Min(1f, 1350f / Math.Max(source.Width, source.Height));
+            var scale = Math.Min(1f, (float)maxSide / Math.Max(source.Width, source.Height));
             var w = Math.Max(1, (int)Math.Round(source.Width * scale));
             var h = Math.Max(1, (int)Math.Round(source.Height * scale));
             using var surface = SKSurface.Create(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Premul));

@@ -133,7 +133,9 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             var templateRef = template == null ? null : new AiImageInput { Bytes = template.Bytes, ContentType = template.ContentType };
             var market = (await LatestPlaybookAsync())?.ForJoud;
             var decisions = await DecisionLinesAsync(AiMember.Designer);
-            var scenePrompt = ImagePrompt(post, notes, template, aspect, market, decisions);
+            var brand = await _repo.GetSettingsAsync();
+            var style = await LatestStyleGuideAsync();
+            var scenePrompt = ImagePrompt(post, notes, template, aspect, market, decisions, brand, style);
 
             // A note on a picture we still have without its logo edits that
             // picture; anything else draws a new one.
@@ -161,7 +163,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 candidates.Add(c);
 
                 await Step(run, $"check{round + 1}");
-                var fix = await CheckAsync(c, post, notes, template, templateRef);
+                var fix = await CheckAsync(c, post, notes, template, templateRef, brand, style);
                 if (c.Pass || fix == null) break;
                 if (round >= MaxImageFixes) break;
                 if (await _repo.SpentSinceAsync(MonthStart) >= settings.MonthlyBudgetUsd) { stopNote = "budget"; break; }
@@ -188,7 +190,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 brief.AutoTone = best.TextTone;
                 post.DesignJson = JsonSerializer.Serialize(brief);
             }
-            var words = TextFor(brief);
+            var words = TextFor(brief, brand);
             var finished = _images.Finish(best.Bytes, template?.HasLogo != true, aspect, words);
             if (!finished.Success) { Stop(run, AiRunStatus.Failed, finished.Error ?? "The logo couldn't be added."); return; }
 
@@ -233,7 +235,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         // Joud looks at the picture. Fills the candidate; answers the fix to
         // make, or null when there is nothing to fix (or the check couldn't run,
         // in which case the picture is kept as it is).
-        private async Task<string?> CheckAsync(Candidate c, AiPost post, IReadOnlyList<string> notes, AiTemplate? template, AiImageInput? templateRef)
+        private async Task<string?> CheckAsync(Candidate c, AiPost post, IReadOnlyList<string> notes, AiTemplate? template, AiImageInput? templateRef,
+            AiTeamSettings brand, AiStyleGuide? style)
         {
             var text = new StringBuilder();
             text.AppendLine($"The post: {post.Title} ({post.Procedure}).");
@@ -245,6 +248,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             text.AppendLine(notes.Count == 0
                 ? "The marketing lead's notes: none."
                 : "The marketing lead's notes (the last matters most):\n" + string.Join("\n", notes.Select((n, i) => $"{i + 1}. {n}")));
+            text.AppendLine("Brand: " + BrandEn(brand));
+            if (StyleEn(style) is { Length: > 0 } styleLine) text.AppendLine(styleLine.Trim());
             var images = new List<AiImageInput> { new() { Bytes = c.Bytes, ContentType = "image/jpeg" } };
             if (templateRef != null) images.Add(templateRef);
 
@@ -283,7 +288,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
 
         // The words for the picture: the owner's place/tone, else Joud's
         // pick, else the bottom in white (the shade makes it read anywhere).
-        private static AiImageText? TextFor(AiDesignBrief? d)
+        private static AiImageText? TextFor(AiDesignBrief? d, AiTeamSettings brand)
         {
             if (d is not { ShowText: true } || string.IsNullOrWhiteSpace(d.Headline)) return null;
             return new AiImageText
@@ -293,6 +298,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 Badge = d.Badge,
                 Place = d.TextPlace is "top" or "middle" or "bottom" ? d.TextPlace : d.AutoPlace ?? "bottom",
                 Tone = d.TextTone is "light" or "dark" ? d.TextTone : d.AutoTone ?? "light",
+                Primary = brand.BrandPrimary,
+                Accent = brand.BrandAccent,
             };
         }
 
@@ -326,7 +333,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             if (brief.ShowText && string.IsNullOrWhiteSpace(brief.Headline)) return AiTeamResult<AiPostResponse>.Fail("Write a headline, or turn the words off.");
 
             var template = post.TemplateId == null ? null : await _repo.GetTemplateAsync(post.TemplateId.Value);
-            var words = TextFor(brief);
+            var words = TextFor(brief, await _repo.GetSettingsAsync());
             var finished = _images.Finish(current.SourceBytes, template?.HasLogo != true, _images.AspectOf(current.SourceBytes), words);
             if (!finished.Success) return AiTeamResult<AiPostResponse>.Fail(finished.Error ?? "The picture couldn't be redrawn.");
             if (finished.TextSkipped) return AiTeamResult<AiPostResponse>.Fail("The words couldn't be written on the picture (server text library). The picture is unchanged.");

@@ -30,6 +30,10 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         public string Place { get; set; } = "bottom";
         // light = white words on a dark shade, dark = navy words on a light one.
         public string Tone { get; set; } = "light";
+        // The brand's colours (#RRGGBB): primary = navy words and the badge,
+        // accent = the light shade behind dark words.
+        public string? Primary { get; set; }
+        public string? Accent { get; set; }
     }
 
     // A picture sent along with the prompt (a template, the logo).
@@ -63,6 +67,9 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         // An uploaded template, decoded (so it is really an image) and shrunk
         // to fit 1350 px, in its own shape: nothing is cropped. JPEG.
         AiImageResult Prepare(byte[] upload);
+
+        // A small JPEG copy (longest side maxSide) for a model to look at.
+        AiImageResult Thumb(byte[] picture, int maxSide);
 
         // The post shape ("4:5", "1:1", "16:9") nearest to a picture's own,
         // so a post made from a template keeps the template's shape.

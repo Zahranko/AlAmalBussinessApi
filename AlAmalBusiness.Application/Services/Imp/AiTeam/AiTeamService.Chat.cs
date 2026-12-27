@@ -222,6 +222,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         {
             AiAnalysisKind.Leads => "أرقام الـ CRM",
             AiAnalysisKind.Competitors => "رصد المنافسين",
+            AiAnalysisKind.Style => "دراسة أنجح صور السوق لتدريب جود",
             _ => "الحملات الإعلانية",
         };
 

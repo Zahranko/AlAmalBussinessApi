@@ -487,6 +487,34 @@ namespace AlAmalBusiness.Infrastructure.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("int");
 
+                    b.Property<string>("BrandAccent")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)")
+                        .HasDefaultValue("#F6EFE8");
+
+                    b.Property<string>("BrandGuide")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasDefaultValue("الشعار: الأم والطفل بالأزرق الداكن والأزرق السماوي، يبقى في الزاوية السفلية اليسرى على خلفية بيضاء. الألوان: الأزرق الداكن للعناوين والأشكال الأساسية، الأزرق السماوي للمسات والتفاصيل، الكريمي الدافئ للخلفيات. الخط: Tajawal (عريض للعناوين). الصور: حقيقية ودافئة وفيها حنان وطمأنينة، إضاءة طبيعية ناعمة، مساحات هادئة، بدون زحمة عناصر. الإحساس: مستشفى نساء موثوق منذ عقود، راقٍ وبسيط، غير تجاري وغير صاخب.");
+
+                    b.Property<string>("BrandPrimary")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)")
+                        .HasDefaultValue("#00557A");
+
+                    b.Property<string>("BrandSecondary")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)")
+                        .HasDefaultValue("#1B9BD7");
+
                     b.Property<string>("ChatbotUserName")
                         .IsRequired()
                         .HasMaxLength(256)

@@ -189,7 +189,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             _ => "Vertical 4:5 composition",
         };
 
-        private static string ImagePrompt(AiPost post, IReadOnlyList<string> ownerNotes, AiTemplate? template, string aspect = "4:5", IReadOnlyList<string>? market = null, IReadOnlyList<string>? decisions = null)
+        private static string ImagePrompt(AiPost post, IReadOnlyList<string> ownerNotes, AiTemplate? template, string aspect = "4:5", IReadOnlyList<string>? market = null, IReadOnlyList<string>? decisions = null,
+            AiTeamSettings? brand = null, AiStyleGuide? style = null)
         {
             AiDesignBrief? d = null;
             if (!string.IsNullOrEmpty(post.DesignJson))
@@ -203,7 +204,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 "warm" => "warm peach, coral and cream tones",
                 "calm" => "calm soft teal, lavender and white tones",
                 "fresh" => "fresh light green, mint and white tones",
-                _ => "soft hospital blues (#1f5f9e) with white and light grey",
+                _ => brand == null ? "soft hospital blues (#1f5f9e) with white and light grey"
+                    : $"the hospital's brand colours {brand.BrandPrimary} and {brand.BrandSecondary} with {brand.BrandAccent} and white",
             };
             // With a template the template comes first: the scene goes into its
             // photo area, and its own logo and text stay as they are.
@@ -225,6 +227,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 $"Scene: {idea}\n" +
                 $"Topic of the post: {post.Title} ({post.Procedure}).\n" +
                 $"Colours and mood: {palette}; natural soft light, warm, caring, professional, clean composition.\n" +
+                (brand == null ? "" : BrandEn(brand) + "\n") +
                 // Against the "AI look" the owner complained about.
                 "Photographic style: a real editorial photograph, shot on a full-frame camera with a 50mm lens, natural window light, " +
                 "true-to-life skin texture, correct anatomy and hands, candid and authentic, shallow depth of field; " +
@@ -241,6 +244,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                     "\nWhat works visually in the local market (the analyst's advice, may be in Arabic; use it where it fits, " +
                     "never copy a competitor's design, and the template, the corrections below and the rules come first):\n- " +
                     string.Join("\n- ", market.Take(6))) +
+                // ريم's picture study (same rank as her advice above).
+                StyleEn(style) +
                 // The owner's standing decisions for Joud: above the advice,
                 // below the rules.
                 (decisions == null || decisions.Count == 0 ? "" :
