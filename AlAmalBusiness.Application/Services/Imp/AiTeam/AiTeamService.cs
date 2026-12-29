@@ -361,35 +361,15 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             var playbook = await LatestPlaybookAsync();
             var copy = await Run(AiMember.Copywriter, "caption", post.Id, AiTeamPrompts.Copywriter, brief + PlaybookFor(playbook, AiMember.Copywriter) + await DecisionsForAsync(AiMember.Copywriter), AiTeamPrompts.CopySchema, 2500, "low");
             if (copy.Error != null) return AiTeamResult<AiPostResponse>.Fail(copy.Error);
-            var design = await Run(AiMember.Designer, "design", post.Id, AiTeamPrompts.Designer, brief + PlaybookFor(playbook, AiMember.Designer) + await JoudContextAsync() + await DecisionsForAsync(AiMember.Designer), AiTeamPrompts.DesignSchema, 2000, "low",
-                images: _images.HouseExamples);
-            if (design.Error != null)
-            {
-                await _repo.AddUsageAsync(copy.Usage!);
-                return AiTeamResult<AiPostResponse>.Fail(design.Error);
-            }
-
             var c = copy.Json!.Value;
-            var d = design.Json!.Value;
             post.Caption = Str(c, "caption");
             post.CallToAction = Clip(Str(c, "callToAction"), 400);
             post.Hashtags = Clip(string.Join(" ", StrArray(c, "hashtags").Select(h => h.Trim().TrimStart('#').Replace(' ', '_')).Where(h => h.Length > 0)), 1000);
-            post.DesignJson = JsonSerializer.Serialize(new AiDesignBrief
-            {
-                Headline = Str(d, "headline"),
-                Subline = Str(d, "subline"),
-                Layout = Str(d, "layout"),
-                Palette = Str(d, "palette"),
-                ImageIdea = Str(d, "imageIdea"),
-                Badge = Str(d, "badge"),
-            });
             post.Status = AiPostStatus.Ready;
             post.UpdatedAt = AppClock.Now;
             await _repo.SaveChangesAsync();
             await _repo.AddEventAsync(new AiPostEvent { PostId = post.Id, Kind = AiPostEventKind.Caption, Member = AiMember.Copywriter, Text = Str(c, "message") });
-            await _repo.AddEventAsync(new AiPostEvent { PostId = post.Id, Kind = AiPostEventKind.Design, Member = AiMember.Designer, Text = Str(d, "message") });
             await _repo.AddUsageAsync(copy.Usage!);
-            await _repo.AddUsageAsync(design.Usage!);
             // جود goes straight on to the picture. If it fails the post is still
             // Ready, and the post page offers to try again.
             if (_images.IsEnabled) await MakeImageAsync(post.Id);
@@ -599,11 +579,6 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             r.InstagramPermalink = p.InstagramPermalink;
             r.FacebookPermalink = p.FacebookPermalink;
             r.PublishError = p.PublishError;
-            if (!string.IsNullOrEmpty(p.DesignJson))
-            {
-                try { r.Design = JsonSerializer.Deserialize<AiDesignBrief>(p.DesignJson); }
-                catch (JsonException) { r.Design = null; }
-            }
             r.Events = p.Events.OrderBy(e => e.Id).Select(e => new AiPostEventResponse
             {
                 Id = e.Id,

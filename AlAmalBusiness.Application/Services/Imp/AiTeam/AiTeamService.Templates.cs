@@ -69,6 +69,15 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             if (string.IsNullOrEmpty(name)) return AiTeamResult<AiTemplateResponse>.Fail("Give the template a name.");
             if (string.IsNullOrEmpty(brief)) return AiTeamResult<AiTemplateResponse>.Fail("Tell Joud what the template should look like.");
 
+            var made = await DesignTemplateAsync(name, brief, dto.IsDefault, userId);
+            if (made.Template == null) return AiTeamResult<AiTemplateResponse>.Fail(made.Error!);
+            return await TemplateResult(made.Template.Id);
+        }
+
+        // Joud designs a template and it joins the library (also from her
+        // studio, when no template fits a post: userId null).
+        private async Task<(AiTemplate? Template, string? Error)> DesignTemplateAsync(string name, string brief, bool isDefault, string? userId)
+        {
             // The hospital's own templates go in as the house style, the logo
             // for its colours; the server then puts the real logo on, top
             // left, so it is never redrawn.
@@ -79,7 +88,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             refs.AddRange(house);
             refs.AddRange(posts);
             var made = await MakeTemplateImageAsync(prompt, refs);
-            if (!made.Success) return AiTeamResult<AiTemplateResponse>.Fail(made.Error!);
+            if (!made.Success) return (null, made.Error);
 
             var template = new AiTemplate
             {
@@ -88,13 +97,13 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 Bytes = made.Bytes,
                 ContentType = made.ContentType,
                 HasLogo = true,
-                IsDefault = dto.IsDefault,
+                IsDefault = isDefault,
                 Source = AiTemplateSource.Generated,
                 Prompt = Clip(prompt, 4000),
                 CreatedById = userId,
             };
             await _repo.AddTemplateAsync(template);
-            return await TemplateResult(template.Id);
+            return (template, null);
         }
 
         public async Task<AiTeamResult<AiTemplateResponse>> EnhanceTemplateAsync(int id, AiTemplateEnhanceDTO dto, string userId)

@@ -77,9 +77,6 @@ namespace AlAmalBusiness.Api.Area.AiTeam.Controllers
             Answer(await _team.MakeImageAsync(id, dto?.Note, UserId, dto?.TemplateId));
 
         // The owner changes the words on the picture (no new picture, free).
-        [HttpPost("posts/{id:int}/image-text")]
-        public async Task<IActionResult> ImageText(int id, [FromBody] AiImageTextDTO dto) =>
-            Answer(await _team.SetImageTextAsync(id, dto, UserId));
 
         // ---------- post templates ----------
 

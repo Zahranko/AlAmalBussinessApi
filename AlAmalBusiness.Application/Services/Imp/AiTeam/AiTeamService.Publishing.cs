@@ -189,83 +189,51 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             _ => "Vertical 4:5 composition",
         };
 
+        // The picture request (cut down 2026-12-29, the owner's call: "let
+        // the AI decide how to create photos and posts"). No camera, style,
+        // palette, layout or house look from us: only the post, the template
+        // if one is picked, the brand, Reem's lessons, the standing decisions,
+        // the owner's notes and the safety rules. Joud's own brief step
+        // decides everything else.
         private static string ImagePrompt(AiPost post, IReadOnlyList<string> ownerNotes, AiTemplate? template, string aspect = "4:5", IReadOnlyList<string>? market = null, IReadOnlyList<string>? decisions = null,
             AiTeamSettings? brand = null, AiStyleGuide? style = null, bool photoOnly = false)
         {
-            AiDesignBrief? d = null;
-            if (!string.IsNullOrEmpty(post.DesignJson))
-            {
-                try { d = JsonSerializer.Deserialize<AiDesignBrief>(post.DesignJson); }
-                catch (JsonException) { d = null; }
-            }
-            var idea = string.IsNullOrWhiteSpace(d?.ImageIdea) ? post.Idea : d!.ImageIdea;
-            var palette = (d?.Palette ?? "brand") switch
-            {
-                "warm" => "warm peach, coral and cream tones",
-                "calm" => "calm soft teal, lavender and white tones",
-                "fresh" => "fresh light green, mint and white tones",
-                _ => brand == null ? "soft hospital blues (#1f5f9e) with white and light grey"
-                    : $"the hospital's brand colours {brand.BrandPrimary} and {brand.BrandSecondary} with {brand.BrandAccent} and white",
-            };
-            // With a template the template comes first: the scene goes into its
-            // photo area, and its own logo and text stay as they are.
             // photoOnly: the template has a photo area and the server lays it
-            // over the photograph afterwards; the model draws the photo alone.
+            // over the picture afterwards; the model draws the picture alone.
             var framed = photoOnly && template != null;
             var withTemplate = framed
-                ? "Draw ONLY the photograph for this post, full bleed: it must fill the whole image edge to edge, with no frame, border, " +
-                  "white margin, rounded panel, card, wave or graphic shape, and no logo or text. The hospital's own frame (its logo at the top left, " +
-                  "waves and a contact bar along the bottom third) is laid over the photo afterwards, so keep the main subject in the upper and middle " +
-                  "part, away from the top-left corner and the bottom third, and let the photo simply continue behind them.\n" +
-                  (string.IsNullOrWhiteSpace(template!.Notes) ? "" : $"Notes on the hospital's template (for mood and content only; it may be in Arabic): {template.Notes}\n")
+                ? "Draw ONLY the picture that goes inside the hospital's frame, full bleed: it must fill the whole image edge to edge, with no frame, border, " +
+                  "margin or panel, and no logo or text. The hospital's frame (its logo at the top left, waves and a contact bar along the bottom third) " +
+                  "is laid over it afterwards, so keep the main subject away from the top-left corner and the bottom third.\n" +
+                  (string.IsNullOrWhiteSpace(template!.Notes) ? "" : $"Notes on the hospital's template (may be in Arabic): {template.Notes}\n")
                 : template == null ? "" :
-                $"The attached image is the hospital's post template (\"{template.Name}\"). Make the finished post IN THIS TEMPLATE: " +
+                $"The attached image is the hospital's post template (\"{template.Name}\"). Make the post IN THIS TEMPLATE: " +
                 "keep its layout, frame, shapes, colours" + (template.HasLogo ? " and the logo exactly where and as they are" : "") +
-                "; replace only its photo / placeholder area with the scene below, matching the light and colours to the template. " +
-                "Keep any text already in the template exactly as written; add no new text.\n" +
+                "; fill only its photo / placeholder area. Keep any text already in the template exactly as written; add no new text.\n" +
                 (string.IsNullOrWhiteSpace(template.Notes) ? "" : $"How to use this template (follow it; it may be in Arabic): {template.Notes}\n");
-            var corner = template?.HasLogo == true || framed ? "" : "Keep the bottom-left corner calm and uncluttered (a logo goes there). ";
-            // The headline is written on afterwards by the server: leave it room.
-            if (d is { ShowText: true } && !string.IsNullOrWhiteSpace(d.Headline))
-                corner += "Leave a calm, uncluttered area (soft background, sky, wall or out-of-focus space) across the top or the bottom third " +
-                    "where a short headline will be placed afterwards; do NOT write it or any other text yourself. ";
             return
                 withTemplate +
-                "A high-quality, realistic photograph for a social media post by Al Amal Hospital, " +
-                "a women's and maternity hospital in Amman, Jordan.\n" +
-                $"Scene: {idea}\n" +
-                $"Topic of the post: {post.Title} ({post.Procedure}).\n" +
-                $"Colours and mood: {palette}; natural soft light, warm, caring, professional, clean composition.\n" +
+                "Create the picture for a social media post by Al Amal Hospital, a women's and maternity hospital in Amman, Jordan. " +
+                "You decide everything about it: the idea, the style, the composition, the colours and the mood.\n" +
+                $"The post: {post.Title} ({post.Procedure}). Its idea (may be in Arabic): {post.Idea}\n" +
+                (string.IsNullOrWhiteSpace(post.Caption) ? "" : $"The post's caption, for context (Arabic): {(post.Caption.Length > 600 ? post.Caption[..600] : post.Caption)}\n") +
                 (brand == null ? "" : BrandEn(brand) + "\n") +
-                HouseStyleEn + "\n" +
-                // Against the "AI look" the owner complained about.
-                "Photographic style: a real editorial photograph, shot on a full-frame camera with a 50mm lens, natural window light, " +
-                "true-to-life skin texture, correct anatomy and hands, candid and authentic, shallow depth of field; " +
-                "not an illustration, not 3D, not CGI, not glossy or over-smoothed, no stock-photo cliché.\n" +
+                "Safety rules (always): " +
                 (template == null || framed
-                    ? "Rules: absolutely no text, letters, numbers, signs, logos or watermarks anywhere in the image. "
-                    : "Rules: no new text, letters, numbers, signs, logos or watermarks beyond what the template already has. ") +
-                "People, if any, are dressed modestly and appropriately for Jordan; no recognisable patient faces " +
-                "(show hands, silhouettes, backs or soft focus instead); nothing graphic, no needles in skin, no blood, no nudity. " +
-                corner + ShapeText(aspect) + (template == null || framed ? "." : ", the same shape as the template; show the whole template, cut nothing off.") +
-                // ريم's visual advice from the market: below the template,
-                // the owner's notes and the rules.
+                    ? "no text, letters, numbers, signs, logos or watermarks anywhere in the image; "
+                    : "no new text, letters, numbers, signs, logos or watermarks beyond what the template already has; ") +
+                "people, if any, dressed modestly and appropriately for Jordan; no recognisable patient faces; " +
+                "nothing graphic, no needles in skin, no blood, no nudity. " +
+                ShapeText(aspect) + (template == null || framed ? "." : ", the same shape as the template; show the whole template, cut nothing off.") +
                 (market == null || market.Count == 0 ? "" :
-                    "\nWhat works visually in the local market (the analyst's advice, may be in Arabic; use it where it fits, " +
-                    "never copy a competitor's design, and the template, the corrections below and the rules come first):\n- " +
+                    "\nWhat works visually in the local market (the analyst's advice, may be in Arabic; use it where it fits, never copy a competitor):\n- " +
                     string.Join("\n- ", market.Take(6))) +
-                // ريم's picture study (same rank as her advice above).
                 StyleEn(style) +
-                // The owner's standing decisions for Joud: above the advice,
-                // below the rules.
                 (decisions == null || decisions.Count == 0 ? "" :
-                    "\nThe hospital management's standing decisions for its designs (may be in Arabic; follow them, " +
-                    "they outrank the analyst's advice but never the rules):\n- " + string.Join("\n- ", decisions)) +
-                // The owner's corrections (often Arabic) outrank the scene above,
-                // never the rules.
+                    "\nThe hospital management's standing decisions for its designs (may be in Arabic; follow them, never against the safety rules):\n- " + string.Join("\n- ", decisions)) +
                 (ownerNotes.Count == 0 ? "" :
                     "\nThe hospital's marketing lead rejected earlier versions. Follow her corrections exactly " +
-                    "(they override the scene and mood above, but never the rules); the last one matters most:\n" +
+                    "(they override your own choices, but never the safety rules); the last one matters most:\n" +
                     string.Join("\n", ownerNotes.Select((n, i) => $"{i + 1}. {n}")));
         }
 

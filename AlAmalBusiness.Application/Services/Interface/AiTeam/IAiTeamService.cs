@@ -29,7 +29,6 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
 
         // جود makes (or remakes) a Ready post's image.
         Task<AiTeamResult<AiPostResponse>> MakeImageAsync(int id, string? note = null, string? userId = null, int? templateId = null);
-        Task<AiTeamResult<AiPostResponse>> SetImageTextAsync(int id, AiImageTextDTO dto, string? userId);
         // The owner sends a Ready post: now (سلمى posts it during the request)
         // or at a time (Scheduled; the worker posts it).
         Task<AiTeamResult<AiPostResponse>> PublishAsync(int id, AiPublishDTO dto, string userId);

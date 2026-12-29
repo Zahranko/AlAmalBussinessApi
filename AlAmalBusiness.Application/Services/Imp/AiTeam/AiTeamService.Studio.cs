@@ -53,8 +53,6 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             public List<string> Problems { get; set; } = new();
             public string? Message { get; set; }
             public bool Checked { get; set; }
-            public string? TextPlace { get; set; }
-            public string? TextTone { get; set; }
             // The studio method: the one change this edit made, whether it was
             // dropped (scored lower), the chosen draft, the full-quality render.
             public string? Edit { get; set; }
@@ -116,39 +114,50 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             try { job = JsonSerializer.Deserialize<ImageJob>(run.DataJson ?? "{}") ?? job; }
             catch (JsonException) { }
 
-            // Which template: as asked (0 = none), else the post's own, and a
-            // post's first picture without one gets the default template.
-            AiTemplate? template = null;
-            if (job.TemplateId > 0)
-            {
-                template = await _repo.GetTemplateAsync(job.TemplateId.Value);
-                if (template == null || !template.IsActive) { Stop(run, AiRunStatus.Failed, "That template isn't available any more."); return; }
-            }
-            else if (job.TemplateId == null && post.TemplateId != null)
-            {
-                template = await _repo.GetTemplateAsync(post.TemplateId.Value);
-            }
-            else if (job.TemplateId == null && post.ImageKey == null)
-            {
-                var d = await _repo.GetDefaultTemplateAsync();
-                if (d != null) template = await _repo.GetTemplateAsync(d.Id);
-            }
-            var sameTemplate = template?.Id == post.TemplateId;
-            post.TemplateId = template?.Id;
-
             // The owner's last notes: corrections the picture must follow.
             var notes = (await GetPostAsync(post.Id))?.Events
                 .Where(e => e.Kind == AiPostEventKind.ImageFeedback && !string.IsNullOrWhiteSpace(e.Text))
                 .Select(e => e.Text)
                 .TakeLast(4)
                 .ToList() ?? [];
-
-            var aspect = template == null ? "4:5" : _images.AspectOf(template.Bytes);
-            var templateRef = template == null ? null : new AiImageInput { Bytes = template.Bytes, ContentType = template.ContentType };
             var market = (await LatestPlaybookAsync())?.ForJoud;
             var decisions = await DecisionLinesAsync(AiMember.Designer);
             var brand = await _repo.GetSettingsAsync();
             var style = await LatestStyleGuideAsync();
+
+            // Which template: as asked (0 = none). Not asked (2026-12-29): a
+            // note keeps the post's own, so it edits the same picture; a new
+            // picture lets Joud decide while she plans it — one of the
+            // templates, none, or a new one she designs for this post.
+            AiTemplate? template = null;
+            ImagePlan? plan = null;
+            if (job.TemplateId > 0)
+            {
+                template = await _repo.GetTemplateAsync(job.TemplateId.Value);
+                if (template == null || !template.IsActive) { Stop(run, AiRunStatus.Failed, "That template isn't available any more."); return; }
+            }
+            else if (job.TemplateId == null && job.Note != null && post.TemplateId != null)
+            {
+                template = await _repo.GetTemplateAsync(post.TemplateId.Value);
+            }
+            else if (job.TemplateId == null)
+            {
+                await Step(run, "brief");
+                plan = await PlanAsync(post, notes, market, decisions, brand, style, offerTemplates: true);
+                if (plan?.TemplateId > 0) template = await _repo.GetTemplateAsync(plan.TemplateId.Value);
+                else if (plan?.NewTemplate is { } want)
+                {
+                    await Step(run, "template");
+                    var made = await DesignTemplateAsync(want.Name, want.Brief, false, null);
+                    if (made.Template != null) { template = made.Template; plan.MadeTemplate = true; }
+                    else plan.TemplateNote = made.Error;
+                }
+            }
+            var sameTemplate = template?.Id == post.TemplateId;
+            post.TemplateId = template?.Id;
+
+            var aspect = template == null ? "4:5" : _images.AspectOf(template.Bytes);
+            var templateRef = template == null ? null : new AiImageInput { Bytes = template.Bytes, ContentType = template.ContentType };
             // A template with a photo area: the model draws the photo alone and
             // the template goes on over it, so the photo always fills it.
             var framed = template != null && _images.HasPhotoArea(template.Bytes);
@@ -176,7 +185,8 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             {
                 // The studio method (2026-12-29): brief -> drafts -> pick ->
                 // one change at a time -> the final render.
-                var outcome = await DraftStudioAsync(run, post, notes, template, templateRef, brand, style, aspect, framed, drawTemplate, drawRef, scenePrompt, settings, candidates);
+                var outcome = await DraftStudioAsync(run, post, notes, template, templateRef, brand, style, aspect, framed, drawTemplate, drawRef, scenePrompt, settings, candidates,
+                    plan, market, decisions);
                 if (outcome.Error != null) { Stop(run, AiRunStatus.Failed, outcome.Error); return; }
                 best = outcome.Best!;
                 stopNote = outcome.StopNote;
@@ -221,17 +231,11 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                     .First().x;
             }
 
-            // The words go on now, where Joud saw room for them on this picture.
-            var brief = Brief(post);
-            if (brief != null && best.Checked)
-            {
-                brief.AutoPlace = best.TextPlace;
-                brief.AutoTone = best.TextTone;
-                post.DesignJson = JsonSerializer.Serialize(brief);
-            }
-            var words = TextFor(brief, brand);
-            var finished = _images.Finish(best.Raw, template?.HasLogo != true, aspect, words, template?.Bytes);
-            if (!finished.Success) { Stop(run, AiRunStatus.Failed, finished.Error ?? "The logo couldn't be added."); return; }
+            // No words and no logo of ours (2026-12-29, the owner's call): the
+            // picture is what Joud made; a template with a photo area still
+            // goes on over it.
+            var finished = _images.Finish(best.Raw, false, aspect, framed ? template!.Bytes : null);
+            if (!finished.Success) { Stop(run, AiRunStatus.Failed, finished.Error ?? "The picture couldn't be finished."); return; }
 
             var image = new AiPostImage
             {
@@ -250,8 +254,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 PostId = post.Id,
                 Kind = AiPostEventKind.Image,
                 Member = AiMember.Designer,
-                Text = (drafted ? DraftReport(candidates, best, job.Note != null, stopNote) : StudioReport(candidates, best, job.Note != null, editFrom != null, stopNote))
-                    + WordsNote(words, finished.TextSkipped),
+                Text = drafted ? DraftReport(candidates, best, job.Note != null, stopNote, plan, template) : StudioReport(candidates, best, job.Note != null, editFrom != null, stopNote),
             });
             run.IdeasCreated = candidates.Count;
             run.Status = AiRunStatus.Done;
@@ -308,16 +311,15 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         {
             var text = new StringBuilder();
             text.AppendLine($"The post: {post.Title} ({post.Procedure}).");
-            text.AppendLine($"The scene asked for: {Clip(DesignIdea(post), 1200)}");
+            text.AppendLine($"The post's idea: {Clip(post.Idea, 1200)}");
             text.AppendLine(template == null
-                ? "No template: the picture must contain no text and no logo at all; the bottom-left corner stays calm for the logo added later."
+                ? "No template: the picture must contain no text and no logo."
                 : $"Template \"{template.Name}\"" + (template.HasLogo ? " (it has the hospital logo; keep it)" : " (no logo in it; none may be added)") +
                   (string.IsNullOrWhiteSpace(template.Notes) ? "." : $". How to use it: {Clip(template.Notes, 600)}"));
             text.AppendLine(notes.Count == 0
                 ? "The marketing lead's notes: none."
                 : "The marketing lead's notes (the last matters most):\n" + string.Join("\n", notes.Select((n, i) => $"{i + 1}. {n}")));
             text.AppendLine("Brand: " + BrandEn(brand));
-            text.AppendLine(HouseStyleEn);
             if (StyleEn(style) is { Length: > 0 } styleLine) text.AppendLine(styleLine.Trim());
             return text.ToString();
         }
@@ -330,8 +332,6 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             c.Score = j.TryGetProperty("score", out var s) && s.TryGetInt32(out var n) ? Math.Clamp(n, 1, 10) : 5;
             c.Problems = Lines(j, "problems", 6);
             c.Message = Clip(Str(j, "message"), 300);
-            c.TextPlace = Str(j, "textPlace") is "top" or "middle" or "bottom" ? Str(j, "textPlace") : null;
-            c.TextTone = Str(j, "textTone") is "light" or "dark" ? Str(j, "textTone") : null;
             var fix = Clip(Str(j, "fix"), 1500);
             if (c.Pass) return null;
             if (fix.Length == 0) fix = c.Problems.Count > 0 ? "Keep everything exactly the same, but fix this: " + c.Problems[0] : "";
@@ -344,102 +344,6 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             if (picture != null) refs.Add(new AiImageInput { Bytes = picture, ContentType = "image/jpeg" });
             if (template != null) refs.Add(template);
             return refs;
-        }
-
-        private static AiDesignBrief? Brief(AiPost post)
-        {
-            if (string.IsNullOrEmpty(post.DesignJson)) return null;
-            try { return JsonSerializer.Deserialize<AiDesignBrief>(post.DesignJson); }
-            catch (JsonException) { return null; }
-        }
-
-        // The words for the picture: the owner's place/tone, else Joud's
-        // pick, else the bottom in white (the shade makes it read anywhere).
-        private static AiImageText? TextFor(AiDesignBrief? d, AiTeamSettings brand)
-        {
-            if (d is not { ShowText: true } || string.IsNullOrWhiteSpace(d.Headline)) return null;
-            return new AiImageText
-            {
-                Headline = d.Headline,
-                Subline = d.Subline,
-                Badge = d.Badge,
-                Place = d.TextPlace is "top" or "middle" or "bottom" ? d.TextPlace : d.AutoPlace ?? "bottom",
-                Tone = d.TextTone is "light" or "dark" ? d.TextTone : d.AutoTone ?? "light",
-                Primary = brand.BrandPrimary,
-                Accent = brand.BrandAccent,
-            };
-        }
-
-        private static string WordsNote(AiImageText? words, bool skipped) =>
-            words == null ? "" :
-            skipped ? "\nلم أستطع كتابة العنوان على الصورة هذه المرة." :
-            $"\nوكتبتُ عليها: «{words.Headline}».";
-
-        // The owner changes the words on the picture: redrawn from the copy
-        // kept without its logo, so no new picture and nothing spent.
-        public async Task<AiTeamResult<AiPostResponse>> SetImageTextAsync(int id, AiImageTextDTO dto, string? userId)
-        {
-            var post = await _repo.GetPostForUpdateAsync(id);
-            if (post == null) return AiTeamResult<AiPostResponse>.Missing();
-            if (post.Status != AiPostStatus.Ready) return AiTeamResult<AiPostResponse>.Fail("Only a finished post that isn't scheduled or published can change its picture.");
-            var live = await _repo.GetLatestImageRunAsync(id);
-            if (live != null && runIsLive(live)) return AiTeamResult<AiPostResponse>.Fail("Joud is still working on this picture.");
-            if (dto.Place != null && dto.Place is not ("auto" or "top" or "middle" or "bottom")) return AiTeamResult<AiPostResponse>.Fail("Place is auto, top, middle or bottom.");
-            if (dto.Tone != null && dto.Tone is not ("auto" or "light" or "dark")) return AiTeamResult<AiPostResponse>.Fail("Colour is auto, light or dark.");
-            var current = post.ImageKey == null ? null : await _repo.GetPostImageAsync(post.ImageKey.Value);
-            if (current?.SourceBytes == null)
-                return AiTeamResult<AiPostResponse>.Fail("This picture was made before words could be added. Ask Joud for a new picture first.");
-
-            var brief = Brief(post) ?? new AiDesignBrief { ImageIdea = post.Idea };
-            if (dto.Headline != null) brief.Headline = dto.Headline.Trim();
-            if (dto.Subline != null) brief.Subline = dto.Subline.Trim();
-            if (dto.Badge != null) brief.Badge = dto.Badge.Trim();
-            if (dto.ShowText != null) brief.ShowText = dto.ShowText.Value;
-            if (dto.Place != null) brief.TextPlace = dto.Place;
-            if (dto.Tone != null) brief.TextTone = dto.Tone;
-            if (brief.ShowText && string.IsNullOrWhiteSpace(brief.Headline)) return AiTeamResult<AiPostResponse>.Fail("Write a headline, or turn the words off.");
-
-            var template = post.TemplateId == null ? null : await _repo.GetTemplateAsync(post.TemplateId.Value);
-            var words = TextFor(brief, await _repo.GetSettingsAsync());
-            var finished = _images.Finish(current.SourceBytes, template?.HasLogo != true, _images.AspectOf(current.SourceBytes), words, template?.Bytes);
-            if (!finished.Success) return AiTeamResult<AiPostResponse>.Fail(finished.Error ?? "The picture couldn't be redrawn.");
-            if (finished.TextSkipped) return AiTeamResult<AiPostResponse>.Fail("The words couldn't be written on the picture (server text library). The picture is unchanged.");
-
-            var image = new AiPostImage
-            {
-                PostId = post.Id,
-                Bytes = finished.Bytes,
-                SourceBytes = current.SourceBytes,
-                ContentType = finished.ContentType,
-                Prompt = current.Prompt,
-            };
-            await _repo.SavePostImageAsync(image);
-            post.ImageKey = image.Key;
-            post.DesignJson = JsonSerializer.Serialize(brief);
-            post.UpdatedAt = AppClock.Now;
-            await _repo.SaveChangesAsync();
-            await _repo.AddEventAsync(new AiPostEvent
-            {
-                PostId = post.Id,
-                Kind = AiPostEventKind.ImageText,
-                ActorId = userId,
-                Text = words == null ? "أزلتُ الكتابة عن الصورة." : $"غيّرتُ الكتابة على الصورة: «{words.Headline}»" + (string.IsNullOrWhiteSpace(words.Subline) ? "" : $" — {words.Subline}"),
-            });
-            return AiTeamResult<AiPostResponse>.Ok((await GetPostAsync(post.Id))!);
-        }
-
-        private static string DesignIdea(AiPost post)
-        {
-            if (!string.IsNullOrEmpty(post.DesignJson))
-            {
-                try
-                {
-                    var d = JsonSerializer.Deserialize<AiDesignBrief>(post.DesignJson);
-                    if (!string.IsNullOrWhiteSpace(d?.ImageIdea)) return d.ImageIdea;
-                }
-                catch (JsonException) { }
-            }
-            return post.Idea;
         }
 
         // Joud's fix: edit THIS picture (the first image), change only what she found.
@@ -467,7 +371,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 ? (edited ? "عدّلتُ الصورة الحالية حسب ملاحظتك" : "رسمتُ صورة جديدة حسب ملاحظتك")
                 : "جهّزتُ صورة المنشور");
             if (all.Count > 1) sb.Append($"، وراجعتُها بنفسي وصحّحتُها {all.Count - 1} مرة");
-            sb.Append(". عليها شعار المستشفى.");
+            sb.Append(".");
             var fixedOnes = all.Where(c => c != best && c.Problems.Count > 0).SelectMany(c => c.Problems).Distinct().Take(4).ToList();
             if (fixedOnes.Count > 0) sb.Append("\nما صحّحتُه: " + string.Join("؛ ", fixedOnes));
             if (!best.Checked) sb.Append("\nلم أستطع مراجعتها هذه المرة، انظر إليها جيدًا.");

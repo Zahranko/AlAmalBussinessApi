@@ -14,26 +14,6 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         public string ContentType { get; set; } = "image/jpeg";
         public string Model { get; set; } = string.Empty;
         public decimal CostUsd { get; set; }
-        // Finish with text: the words couldn't be drawn, the picture has none.
-        public bool TextSkipped { get; set; }
-    }
-
-    // The words the server writes on a post picture (added 2026-12-27): the
-    // image model can't write Arabic, so it draws none and Skia + HarfBuzz
-    // write these, shaped properly, in the hospital's font (Tajawal).
-    public class AiImageText
-    {
-        public string Headline { get; set; } = string.Empty;
-        public string? Subline { get; set; }
-        public string? Badge { get; set; }
-        // top | middle | bottom: where on the picture (جود picks it by looking).
-        public string Place { get; set; } = "bottom";
-        // light = white words on a dark shade, dark = navy words on a light one.
-        public string Tone { get; set; } = "light";
-        // The brand's colours (#RRGGBB): primary = navy words and the badge,
-        // accent = the light shade behind dark words.
-        public string? Primary { get; set; }
-        public string? Accent { get; set; }
     }
 
     // A picture sent along with the prompt (a template, the logo).
@@ -71,7 +51,7 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         // one with a photo area is laid over the photo first (see Frame);
         // when it brings its own logo, its footer is laid back over the
         // bottom after the words so the contact bar stays sharp.
-        AiImageResult Finish(byte[] drawn, bool addLogo, string aspect, AiImageText? text = null, byte[]? template = null);
+        AiImageResult Finish(byte[] drawn, bool addLogo, string aspect, byte[]? template = null);
 
         // A new template's logo: the real one, top left (as on the hospital's
         // own templates), never drawn by the model. JPEG at the post size.

@@ -24,7 +24,6 @@
     <ItemGroup>
       <PackageReference Include="Anthropic" Version="13.21.0" />
       <PackageReference Include="FirebaseAdmin" Version="3.7.1" />
-      <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
       <PackageReference Include="MailKit" Version="4.17.0" />
       <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.10" />
       <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.10" />
@@ -34,7 +33,6 @@
       </PackageReference>
       <PackageReference Include="Microsoft.OpenApi" Version="1.6.14" />
       <PackageReference Include="SkiaSharp" Version="4.159.0" />
-      <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.159.0" />
       <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
       <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
     </ItemGroup>
@@ -48,8 +46,6 @@
       <EmbeddedResource Include="AiTeam\Assets\logo.png" LogicalName="AiTeam.logo.png" />
       <!-- The hospital's own past posts: the house look جود studies (colours, layout, ideas). -->
       <EmbeddedResource Include="AiTeam\Assets\house\*.jpg" LogicalName="AiTeam.house.%(Filename).jpg" />
-      <EmbeddedResource Include="AiTeam\Assets\Tajawal-ExtraBold.ttf" LogicalName="AiTeam.Tajawal-ExtraBold.ttf" />
-      <EmbeddedResource Include="AiTeam\Assets\Tajawal-Medium.ttf" LogicalName="AiTeam.Tajawal-Medium.ttf" />
     </ItemGroup>
 
 </Project>

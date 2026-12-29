@@ -191,17 +191,6 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             "Use them for any designed shapes, frames, props and the colour grading, so the post is clearly on-brand." +
             (string.IsNullOrWhiteSpace(s.BrandGuide) ? "" : $" Brand rules (may be in Arabic): {s.BrandGuide}");
 
-        // What جود reads before her design brief: the brand and ريم's lessons.
-        private async Task<string> JoudContextAsync()
-        {
-            var settings = await _repo.GetSettingsAsync();
-            var guide = await LatestStyleGuideAsync();
-            var sb = new StringBuilder("\n\n").Append(BrandAr(settings)).AppendLine(HouseStyleAr);
-            if (guide?.ForJoud.Count > 0)
-                sb.AppendLine("دروس ريم لكِ من أنجح صور السوق (طبّقيها بما يناسب هويتنا، دون تقليد أحد):\n- " + string.Join("\n- ", guide.ForJoud));
-            return sb.ToString();
-        }
-
         // The picture model's style lines: ريم's rules and what to avoid.
         private static string StyleEn(AiStyleGuide? g)
         {

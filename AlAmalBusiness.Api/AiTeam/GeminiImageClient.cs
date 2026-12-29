@@ -1,6 +1,5 @@
 using AlAmalBusiness.Application.Services.Interface.AiTeam;
 using SkiaSharp;
-using SkiaSharp.HarfBuzz;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -197,7 +196,7 @@ namespace AlAmalBusiness.Api.AiTeam
             if (aspect is not ("4:5" or "1:1" or "16:9")) aspect = "4:5";
             try
             {
-                return new AiImageResult { Success = true, Bytes = Compose(photo, false, HeightFor(aspect), null, template), ContentType = "image/jpeg", Model = _model };
+                return new AiImageResult { Success = true, Bytes = Compose(photo, false, HeightFor(aspect), template), ContentType = "image/jpeg", Model = _model };
             }
             catch (Exception ex)
             {
@@ -231,25 +230,12 @@ namespace AlAmalBusiness.Api.AiTeam
             return done;
         }
 
-        public AiImageResult Finish(byte[] drawn, bool addLogo, string aspect, AiImageText? text = null, byte[]? template = null)
+        public AiImageResult Finish(byte[] drawn, bool addLogo, string aspect, byte[]? template = null)
         {
             if (aspect is not ("4:5" or "1:1" or "16:9")) aspect = "4:5";
-            if (string.IsNullOrWhiteSpace(text?.Headline)) text = null;
-            if (text != null)
-            {
-                try
-                {
-                    return new AiImageResult { Success = true, Bytes = Compose(drawn, addLogo, HeightFor(aspect), text, template), ContentType = "image/jpeg", Model = _model };
-                }
-                catch (Exception ex)
-                {
-                    // A missing HarfBuzz native library lands here: keep the picture, without words.
-                    _logger.LogError(ex, "Couldn't write the text on the AI image");
-                }
-            }
             try
             {
-                return new AiImageResult { Success = true, Bytes = Compose(drawn, addLogo, HeightFor(aspect), null, template), ContentType = "image/jpeg", Model = _model, TextSkipped = text != null };
+                return new AiImageResult { Success = true, Bytes = Compose(drawn, addLogo, HeightFor(aspect), template), ContentType = "image/jpeg", Model = _model };
             }
             catch (Exception ex)
             {
@@ -401,7 +387,7 @@ namespace AlAmalBusiness.Api.AiTeam
             return jpeg.ToArray();
         }
 
-        internal static byte[] Compose(byte[] picture, bool addLogo = true, int height = 1350, AiImageText? text = null, byte[]? template = null)
+        internal static byte[] Compose(byte[] picture, bool addLogo = true, int height = 1350, byte[]? template = null)
         {
             var Height = height;
             using var source = SKBitmap.Decode(picture) ?? throw new InvalidOperationException("The image model's picture could not be decoded.");
@@ -428,12 +414,10 @@ namespace AlAmalBusiness.Api.AiTeam
             var logoTop = Height - margin - logoHeight - pad * 2;
             // No plate means the template brings the logo, and with it its own
             // footer (the contact bar with phone, address, website) along the
-            // bottom. The words must end above it: they used to run down to
-            // Height - 40 and sat on the bar. Its band is about the bottom 10%.
+            // bottom, about the bottom 10%.
             var templateFooter = Height * 0.12f;
-            if (text != null) PostText.Draw(canvas, Width, Height, text, addLogo ? logoTop : Height - templateFooter);
             // The template's own contact bar back on top, sharp: the image
-            // model's copy of it is soft, and the words' shade dims it.
+            // model's copy of it is soft.
             if (!addLogo && template != null) TemplateFooter.Restore(canvas, template, Width, Height, Height - templateFooter);
 
             if (!addLogo)

@@ -28,7 +28,83 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
     // About $0.30-0.40 a picture with Pro as the final model.
     public partial class AiTeamService
     {
-        private const int DraftCount = 3;
+        // The owner's budget call (2026-12-29): up to ~$0.40 a picture.
+        private const int DraftCount = 4;
+        private const int DraftEdits = 3;
+        private const int PlanTemplates = 6;
+
+        // Joud's plan for a picture: the brief, a take per draft, and (when
+        // the owner left it to her) the template.
+        private sealed class ImagePlan
+        {
+            public string Scene { get; set; } = string.Empty;
+            public List<string> Takes { get; set; } = new();
+            public int? TemplateId { get; set; }
+            public (string Name, string Brief)? NewTemplate { get; set; }
+            public string? TemplateWhy { get; set; }
+            public bool Chose { get; set; }
+            public bool MadeTemplate { get; set; }
+            public string? TemplateNote { get; set; }
+        }
+
+        // One call with vision: she reads the post and its rules, looks at
+        // the templates (when offered), and plans the picture. Null when the
+        // call failed; the drafts then use the rules prompt alone.
+        private async Task<ImagePlan?> PlanAsync(AiPost post, IReadOnlyList<string> notes, IReadOnlyList<string>? market, IReadOnlyList<string>? decisions,
+            AiTeamSettings brand, AiStyleGuide? style, bool offerTemplates, string? request = null)
+        {
+            var text = new StringBuilder($"Drafts needed: {DraftCount}.\n");
+            var images = new List<AiImageInput>();
+            var offered = new List<int>();
+            if (offerTemplates)
+            {
+                var rows = (await _repo.GetTemplatesAsync()).Where(r => r.IsActive)
+                    .OrderByDescending(r => r.IsDefault).ThenByDescending(r => r.PostCount).ThenByDescending(r => r.CreatedAt)
+                    .Take(PlanTemplates).ToList();
+                foreach (var r in rows)
+                {
+                    var t = await _repo.GetTemplateAsync(r.Id);
+                    if (t == null) continue;
+                    var thumb = _images.Thumb(t.Bytes, 512);
+                    if (!thumb.Success) continue;
+                    images.Add(new AiImageInput { Bytes = thumb.Bytes, ContentType = thumb.ContentType });
+                    offered.Add(t.Id);
+                    text.AppendLine($"T{offered.Count}: \"{t.Name}\" ({_images.AspectOf(t.Bytes)}" +
+                        (_images.HasPhotoArea(t.Bytes) ? ", a frame with an open photo area: your picture fills it" : ", a full design: your picture is drawn inside it") +
+                        (t.IsDefault ? ", the default" : "") + ")" +
+                        (string.IsNullOrWhiteSpace(t.Notes) ? "" : $": {Clip(t.Notes, 300)}"));
+                }
+                text.AppendLine(offered.Count == 0
+                    ? "Templates offered: none exist yet (answer \"none\", or \"new\" to design one)."
+                    : $"Templates offered: the {offered.Count} above, attached in that order; or \"none\", or \"new\".");
+            }
+            else text.AppendLine("Templates offered: none (the template, if any, is already chosen: answer \"keep\").");
+            text.AppendLine("The picture request:");
+            text.Append(request ?? ImagePrompt(post, notes, null, "4:5", market, decisions, brand, style));
+
+            var call = await Run(AiMember.Designer, "image-plan", post.Id, AiTeamPrompts.ImagePlan, text.ToString(), AiTeamPrompts.ImagePlanSchema, 3000, "medium",
+                images: images.Count > 0 ? images : null, smart: true);
+            if (call.Error != null) return null;
+            await _repo.AddUsageAsync(call.Usage!);
+            var j = call.Json!.Value;
+            var plan = new ImagePlan
+            {
+                Scene = Clip(Str(j, "scene"), 1500),
+                Takes = Lines(j, "takes", DraftCount),
+                TemplateWhy = Clip(Str(j, "templateWhy"), 300),
+                Chose = offerTemplates,
+            };
+            var pick = Str(j, "template").Trim().ToLowerInvariant();
+            if (offerTemplates && pick.StartsWith("t") && int.TryParse(pick[1..], out var n) && n >= 1 && n <= offered.Count)
+                plan.TemplateId = offered[n - 1];
+            else if (offerTemplates && pick == "new")
+            {
+                var name = Clip(Str(j, "newTemplateName"), 80);
+                var brief = Clip(Str(j, "newTemplateBrief"), 1000);
+                if (brief.Length > 0) plan.NewTemplate = (name.Length > 0 ? name : "قالب جود: " + Clip(post.Title, 60), brief);
+            }
+            return plan;
+        }
 
         private sealed class StudioOutcome
         {
@@ -40,26 +116,23 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
 
         private async Task<StudioOutcome> DraftStudioAsync(AiRun run, AiPost post, IReadOnlyList<string> notes, AiTemplate? template, AiImageInput? templateRef,
             AiTeamSettings brand, AiStyleGuide? style, string aspect, bool framed, AiTemplate? drawTemplate, AiImageInput? drawRef, string scenePrompt,
-            AiTeamSettings settings, List<Candidate> candidates)
+            AiTeamSettings settings, List<Candidate> candidates, ImagePlan? plan, IReadOnlyList<string>? market, IReadOnlyList<string>? decisions)
         {
             var outcome = new StudioOutcome();
             var overBudget = async () => await _repo.SpentSinceAsync(MonthStart) >= settings.MonthlyBudgetUsd;
 
-            // 1. The brief. Without it the drafts still come from the rules prompt.
-            await Step(run, "brief");
-            var prompts = Enumerable.Repeat(scenePrompt, DraftCount).ToList();
-            var brief = await Run(AiMember.Designer, "image-brief", post.Id, AiTeamPrompts.ImageBrief,
-                $"Drafts needed: {DraftCount}.\nThe picture request:\n{scenePrompt}", AiTeamPrompts.ImageBriefSchema, 2000, "low", smart: true);
-            if (brief.Error == null)
+            // 1. The plan (already made when Joud chose the template). Without
+            // it the drafts still come from the rules prompt.
+            if (plan == null)
             {
-                await _repo.AddUsageAsync(brief.Usage!);
-                var scene = Clip(Str(brief.Json!.Value, "scene"), 1500);
-                var takes = Lines(brief.Json!.Value, "takes", DraftCount);
-                if (scene.Length > 0)
-                    prompts = Enumerable.Range(0, DraftCount)
-                        .Select(i => DraftPrompt(scenePrompt, scene, i < takes.Count ? takes[i] : null))
-                        .ToList();
+                await Step(run, "brief");
+                plan = await PlanAsync(post, notes, market, decisions, brand, style, offerTemplates: false, request: scenePrompt);
             }
+            var prompts = Enumerable.Repeat(scenePrompt, DraftCount).ToList();
+            if (plan != null && plan.Scene.Length > 0)
+                prompts = Enumerable.Range(0, DraftCount)
+                    .Select(i => DraftPrompt(scenePrompt, plan.Scene, i < plan.Takes.Count ? plan.Takes[i] : null))
+                    .ToList();
 
             // 2. The drafts, side by side; usage logged after, one at a time.
             await Step(run, "drafts");
@@ -80,7 +153,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             var (best, fix) = await PickAsync(drafts, post, notes, template, templateRef, brand, style);
 
             // 4. One change at a time.
-            for (var round = 0; round < MaxImageFixes && !best.Pass && fix != null; round++)
+            for (var round = 0; round < DraftEdits && !best.Pass && fix != null; round++)
             {
                 if (await overBudget()) { outcome.StopNote = "budget"; break; }
                 await Step(run, $"edit{round + 1}");
@@ -113,7 +186,6 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                     // The render is kept unless it came out clearly worse.
                     if (!final.Checked || !best.Checked || final.Pass || final.Score >= best.Score - 1)
                     {
-                        if (!final.Checked) { final.TextPlace = best.TextPlace; final.TextTone = best.TextTone; }
                         best = final;
                         outcome.Rendered = true;
                     }
@@ -163,8 +235,6 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             best.Checked = true;
             best.Pass = j.TryGetProperty("pass", out var p) && p.ValueKind == JsonValueKind.True && best.Problems.Count == 0;
             best.Message = Clip(Str(j, "message"), 300);
-            best.TextPlace = Str(j, "textPlace") is "top" or "middle" or "bottom" ? Str(j, "textPlace") : null;
-            best.TextTone = Str(j, "textTone") is "light" or "dark" ? Str(j, "textTone") : null;
             if (best.Pass) return (best, null);
             var fix = Clip(Str(j, "fix"), 1500);
             if (fix.Length == 0 && best.Problems.Count > 0) fix = "Keep everything exactly the same, but fix this: " + best.Problems[0];
@@ -179,16 +249,16 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
 
         // The final render: the chosen draft, same picture, full quality.
         private static string RenderPrompt(string scenePrompt, AiTemplate? template, bool framed) =>
-            "Re-render the first attached image (the approved draft of this post picture) as the final, high-quality photograph. " +
-            "Keep EXACTLY the same composition, framing, people, poses, hands, clothing, objects, colours and light; change nothing about what is in it. " +
-            "Only raise the quality: sharp natural detail, true-to-life skin texture, correct hands and fingers, natural eyes, clean edges, no artefacts. " +
+            "Re-render the first attached image (the approved draft of this post picture) as the final, high-quality version, in the same style. " +
+            "Keep EXACTLY the same idea, composition, framing, people, poses, objects, colours and light; change nothing about what is in it. " +
+            "Only raise the quality: sharp clean detail, correct hands and fingers, natural faces and eyes, no artefacts. " +
             "Add nothing and remove nothing; no text, letters or logo.\n" +
-            (framed ? "It is the bare photograph (the hospital's frame is laid over it afterwards): keep it full bleed, with no frame, border, margin, text or logo.\n" : "") +
+            (framed ? "It is the bare picture (the hospital's frame is laid over it afterwards): keep it full bleed, with no frame, border, margin, text or logo.\n" : "") +
             (template == null ? "" : "The second attached image is the hospital's template: the result must still match it exactly (layout, frame, colours, logo, its text), not cropped.\n") +
             "For reference, the full brief of the picture:\n" + scenePrompt;
 
         // What Joud tells the thread after the studio method.
-        private static string DraftReport(List<Candidate> all, Candidate best, bool fromNote, string? stopNote)
+        private static string DraftReport(List<Candidate> all, Candidate best, bool fromNote, string? stopNote, ImagePlan? plan, AiTemplate? template)
         {
             var drafts = all.Count(c => c.Edit == null && !c.Final);
             var edits = all.Count(c => c.Edit != null && !c.Dropped);
@@ -197,7 +267,16 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             sb.Append(drafts > 1 ? $"رسمتُ {drafts} مسودات وقارنتُها بالمطلوب واخترتُ أفضلها" : "رسمتُ مسودة وراجعتُها");
             if (edits > 0) sb.Append(edits == 1 ? "، ثم عدّلتُها تعديلًا واحدًا" : $"، ثم عدّلتُها {edits} مرات، تعديلًا واحدًا في كل مرة");
             if (best.Final) sb.Append("، ثم رسمتُها بالجودة الكاملة");
-            sb.Append(". عليها شعار المستشفى.");
+            sb.Append(".");
+            if (plan?.Chose == true)
+            {
+                sb.Append('\n').Append(plan.MadeTemplate && template != null ? $"صمّمتُ لها قالبًا جديدًا «{template.Name}» وأضفتُه إلى القوالب"
+                    : template != null ? $"اخترتُ لها قالب «{template.Name}»"
+                    : "رأيتُ أنها أقوى بلا قالب");
+                if (!string.IsNullOrWhiteSpace(plan.TemplateWhy)) sb.Append(": ").Append(plan.TemplateWhy.TrimEnd('.', '،'));
+                sb.Append('.');
+                if (plan.TemplateNote != null) sb.Append(" (لم أستطع تصميم القالب الجديد، فرسمتُها بلا قالب.)");
+            }
             var changes = all.Where(c => c.Edit != null && !c.Dropped).Select(c => c.Edit!).ToList();
             var picked = all.FirstOrDefault(c => c.Picked);
             var fixedOnes = picked == null ? new List<string>() : picked.Problems.Except(best.Problems).Take(3).ToList();

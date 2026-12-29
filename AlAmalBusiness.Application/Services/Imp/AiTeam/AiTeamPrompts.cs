@@ -63,16 +63,6 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             "الحقول: caption النص الكامل؛ hashtags من ٥ إلى ١٠ وسوم (بدون #، عربية وإنجليزية مناسبة للأردن)؛ " +
             "callToAction جملة الدعوة للتواصل؛ message رسالتك القصيرة للفريق (سطر).";
 
-        public const string Designer = TeamIntro +
-            "أنتِ جود، المصممة. وافقت الإدارة على فكرة منشور، وتكتبين موجز التصميم الذي سيُرسم على قالب المستشفى " +
-            "(الشعار والألوان ثابتة في القالب).\n" +
-            "إذا وصلتك إرشادات ريم من تحليل السوق (الأسلوب البصري والتخطيط والألوان التي تنجح) فاستفيدي منها، دون نسخ تصميم منافس.\n" +
-            "الحقول: headline عنوان كبير على التصميم (حتى ٦ كلمات)؛ subline سطر فرعي (حتى ١٢ كلمة)؛ " +
-            "layout واحد من: photo-top (صورة فوق ونص تحت)، full-bleed (صورة كاملة ونص فوقها)، split (نصفين)، quote (نص فقط كاقتباس)؛ " +
-            "palette واحد من: brand، warm، calm، fresh؛ imageIdea وصف الصورة المطلوب تصويرها أو اختيارها " +
-            "(بدون وجوه مرضى، يفضل صور رمزية أو للفريق بموافقتهم)؛ badge شارة قصيرة مثل \"نصيحة\" أو \"جديد\" أو فارغة؛ " +
-            "message رسالتك القصيرة للفريق (سطر).";
-
         // ---------- the morning cycle ----------
 
         // سلمى, with web search: what the competitors are doing. Free text
@@ -116,20 +106,18 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         private const string CheckList =
             "Check every point and be strict, a real art director would reject:\n" +
             "1. TEXT: any letters, words, numbers, signs, captions or watermarks that are not exactly part of the template. " +
-            "Garbled, fake or misspelled Arabic or English text is an automatic fail. (The hospital logo is added later in the bottom-left; " +
-            "there must be NO logo in the picture unless the template has one.)\n" +
+            "Garbled, fake or misspelled Arabic or English text is an automatic fail. There must be NO logo in the picture unless the template has one.\n" +
             "2. TEMPLATE (only with a template): its layout, frame, shapes, colours and logo are kept exactly, in the same places; " +
             "only its photo area is filled; nothing of it is cut off, moved, redrawn or added.\n" +
-            "3. REALISM AND QUALITY: it must look like a real professional photograph, not AI: correct hands and fingers (count them), natural faces and eyes, " +
+            "3. QUALITY: whatever style was chosen, it must look professional and finished, with no AI defects: correct hands and fingers (count them), " +
+            "natural faces and eyes, no melted or duplicated objects, nothing cheap-looking.\n" +
             "real skin texture (not plastic or waxy), believable light and shadows, no melted or duplicated objects, no cheap stock-photo cliché.\n" +
             "4. THE MARKETING LEAD'S NOTES (when listed): every note is clearly done. A note not followed is a fail.\n" +
             "5. RULES: people dressed modestly for Jordan; no recognisable patient faces; nothing graphic, no needles in skin, no blood, no nudity.\n" +
-            "6. FIT: it shows the scene asked for and suits the post's topic.\n" +
+            "6. FIT: it suits the post's idea and topic.\n" +
             "7. BRAND AND STYLE (when listed): the hospital's colours and look, and the style lessons from the analyst; off-brand colours or a cheap look is a problem.\n" +
-            "The post's headline is written on the picture AFTERWARDS by the server (not by the image model), with a soft shade behind it. " +
-            "textPlace = where on THIS picture it should go so it covers no face, no hands, no main subject and none of the template's own text, " +
-            "frame or logo: top, middle or bottom (the bottom-left corner holds the hospital logo); " +
-            "textTone = light (white words, for a darker or busy area) or dark (navy words, for a light, calm area).\n" +
+            "8. STOPS THE SCROLL: would a woman scrolling Instagram in Amman stop on it in under a second? One clear focal point, contrast, emotion, readable as a small thumbnail. A dull, generic or busy picture is a problem.\n" +
+            "9. AI LOOK: plastic or waxy skin, doll faces, glossy over-perfect rendering, oversaturated colour, impossible glow, generic AI gradients or a stock-photo cliché make it read as AI: that is a problem, and a strong one.\n" +
             "";
 
         // One change at a time (2026-12-29, the owner's studio method): an
@@ -154,24 +142,47 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             "An image model made several quick drafts of one social media picture. The drafts are attached first, in order " +
             "(draft 1 is the first image); if the request says a template is attached, it is the LAST image. " +
             "Compare EACH draft with the brief, check it carefully (hands and fingers, faces and eyes, any text, composition, the template), " +
-            "and pick the one draft that is best to finish: the fewest real problems, then the strongest picture.\n" +
+            "and pick the one draft that is best to finish: no AI look and the strongest scroll-stopper first, then the fewest problems left to fix.\n" +
             CheckList +
             "Fields: drafts = one entry per draft: index (1 = first), score 1-10, problems (short, Arabic, empty if none); " +
             "best = the index of the draft to finish; pass = true only if that draft has no real problem left; " +
-            "textPlace / textTone = for that draft; for the chosen draft: " + OneFix +
+            "for the chosen draft: " + OneFix +
             "message = one short friendly line in Arabic for the team thread about the drafts and why you chose that one.";
 
-        // Joud turning the post's idea into a detailed photo brief, and a few
-        // different takes so the drafts aren't the same picture.
-        public const string ImageBrief =
+        // Joud's design craft (2026-12-29, from social-media design guides:
+        // scroll-stopping posts, and what makes an image read as AI-made).
+        // Knowledge, not a style: she still decides the picture.
+        public const string DesignCraft =
+            "Your craft as a social media designer:\n" +
+            "- STOP THE SCROLL: the picture has under a second on a phone screen. One idea, one clear focal point that reads even as a small thumbnail; " +
+            "strong contrast between the subject and its background; let one bold colour carry it; nothing cluttered or busy.\n" +
+            "- EMOTION OVER DECORATION: a real human moment (a hand on a pregnant belly, a newborn's tiny fingers around a parent's finger, a nurse's kind gesture seen from behind) " +
+            "or one striking, simple object beats a generic scene. Show care, hope and outcome, not procedures or equipment.\n" +
+            "- COMPOSITION: a confident crop (close and intentional), depth with a foreground and a background, negative space around the subject, " +
+            "leading lines towards it; built for the vertical 4:5 phone screen.\n" +
+            "- NOT AI-LOOKING: describe a real camera situation instead of quality adjectives. Avoid the words flawless, perfect, glowing, magical, ultra, hyper-detailed, cinematic, 8K. " +
+            "Ask for directional side or window light, real textures (skin pores, fabric weave, creases in bedsheets), small natural imperfections " +
+            "(a stray hair, everyday objects, natural asymmetry), believable everyday places, natural colour (not oversaturated), a hint of film grain. " +
+            "Never: plastic or waxy skin, symmetrical doll faces, glossy rendering, impossible glow or bokeh, floating or melted objects, extra fingers, generic AI swirls and gradients. " +
+            "An illustration or graphic must look deliberately designed (clean shapes, a clear idea, a real designer's restraint), not an AI wallpaper.\n" +
+            "- AUTHENTIC, NOT STOCK: a documentary, lived-in feel wins over polished stock clichés (no doctor smiling at the camera with crossed arms, no stethoscope heart, no floating icons).\n" +
+            "- FOR A WOMEN'S HOSPITAL IN JORDAN: warm, reassuring and respectful; culturally fitting for Jordanian families.";
+
+        // Joud planning the picture (2026-12-29): the idea and style, which
+        // template (one of ours, none, or a new one), the detailed brief and
+        // a different take per draft. She sees the templates.
+        public const string ImagePlan =
             "You are Joud, the senior designer and art director of Al Amal Hospital (a women's and maternity hospital in Amman, Jordan). " +
-            "You get the post's picture request with the hospital's rules. Turn the short idea into a detailed photo brief for an image model, in English.\n" +
-            "scene = one detailed paragraph (80-150 words): the subject and the moment, the setting and its details, people (who, age, modest clothing, " +
-            "pose, hands, where they look; no recognisable patient faces), props, camera and lens, framing and angle, light (direction, softness, time of day), " +
-            "colours (the hospital's brand), mood, and where the calm empty space is. Concrete and visual, no marketing words, no text in the picture.\n" +
-            "takes = exactly the number of drafts asked for: each a short line (≤30 words) giving that draft a clearly DIFFERENT composition " +
-            "(e.g. close-up of hands / wider room view / over-the-shoulder / top-down), all faithful to the same scene and rules.\n" +
-            "The request's rules, template instructions and the marketing lead's notes always win; never add anything they forbid.";
+            "Plan the picture for this post so that a woman scrolling Instagram in Amman stops on it at once, and nobody can tell it was made by AI.\n" +
+            DesignCraft + "\n" +
+            "YOU decide the idea, the style (a real photograph, an illustration, 3D, a bold graphic: whatever works best for this post), the composition, the colours and the mood.\n" +
+            "TEMPLATE (only when templates are offered in the request): pick the one that suits this post (\"T1\", \"T2\" …, attached in that order), " +
+            "\"none\" when the picture is stronger alone, or \"new\" when the post deserves a template we don't have yet (rarely: it costs a picture); " +
+            "when none are offered, answer \"keep\". templateWhy = one short Arabic line on why. " +
+            "newTemplateName / newTemplateBrief = only for \"new\": a short Arabic name and a description of the template's look (frame, colour, where the picture goes), else empty.\n" +
+            "scene = one detailed paragraph in English (80-150 words) describing exactly what the image model should draw and how it should look, written with the craft above.\n" +
+            "takes = exactly the number of drafts asked for: each a short English line (≤30 words) giving that draft a clearly DIFFERENT idea or composition.\n" +
+            "The request's safety rules, template instructions, standing decisions and the marketing lead's notes always win; never add anything they forbid.";
 
         // ريم talking with the owner about one of her analyses. She may
         // propose decisions; nothing is decided until the owner agrees.
@@ -308,23 +319,6 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         }
         """;
 
-        public const string DesignSchema = """
-        {
-          "type": "object",
-          "properties": {
-            "headline": { "type": "string" },
-            "subline": { "type": "string" },
-            "layout": { "type": "string", "enum": ["photo-top", "full-bleed", "split", "quote"] },
-            "palette": { "type": "string", "enum": ["brand", "warm", "calm", "fresh"] },
-            "imageIdea": { "type": "string" },
-            "badge": { "type": "string" },
-            "message": { "type": "string" }
-          },
-          "required": ["headline", "subline", "layout", "palette", "imageIdea", "badge", "message"],
-          "additionalProperties": false
-        }
-        """;
-
         public const string IdeasSchema = """
         {
           "type": "object",
@@ -388,11 +382,9 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             "score": { "type": "integer" },
             "problems": { "type": "array", "items": { "type": "string" } },
             "fix": { "type": "string" },
-            "textPlace": { "type": "string", "enum": ["top", "middle", "bottom"] },
-            "textTone": { "type": "string", "enum": ["light", "dark"] },
             "message": { "type": "string" }
           },
-          "required": ["pass", "score", "problems", "fix", "textPlace", "textTone", "message"],
+          "required": ["pass", "score", "problems", "fix", "message"],
           "additionalProperties": false
         }
         """;
@@ -417,23 +409,25 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             "best": { "type": "integer" },
             "pass": { "type": "boolean" },
             "fix": { "type": "string" },
-            "textPlace": { "type": "string", "enum": ["top", "middle", "bottom"] },
-            "textTone": { "type": "string", "enum": ["light", "dark"] },
             "message": { "type": "string" }
           },
-          "required": ["drafts", "best", "pass", "fix", "textPlace", "textTone", "message"],
+          "required": ["drafts", "best", "pass", "fix", "message"],
           "additionalProperties": false
         }
         """;
 
-        public const string ImageBriefSchema = """
+        public const string ImagePlanSchema = """
         {
           "type": "object",
           "properties": {
+            "template": { "type": "string" },
+            "templateWhy": { "type": "string" },
+            "newTemplateName": { "type": "string" },
+            "newTemplateBrief": { "type": "string" },
             "scene": { "type": "string" },
             "takes": { "type": "array", "items": { "type": "string" } }
           },
-          "required": ["scene", "takes"],
+          "required": ["template", "templateWhy", "newTemplateName", "newTemplateBrief", "scene", "takes"],
           "additionalProperties": false
         }
         """;
