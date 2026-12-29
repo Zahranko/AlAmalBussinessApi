@@ -236,6 +236,13 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             // goes on over it.
             var finished = _images.Finish(best.Raw, false, aspect, framed ? template!.Bytes : null);
             if (!finished.Success) { Stop(run, AiRunStatus.Failed, finished.Error ?? "The picture couldn't be finished."); return; }
+            // Every template carries the hospital's logo (the owner, 2026-12-29):
+            // one without its own gets it at the top left, sized to the post.
+            if (template is { HasLogo: false })
+            {
+                var stamped = _images.PlaceLogo(finished.Bytes, aspect);
+                if (stamped.Success) finished.Bytes = stamped.Bytes;
+            }
 
             var image = new AiPostImage
             {
