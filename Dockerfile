@@ -53,9 +53,14 @@ FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION}-noble AS final
 WORKDIR /app
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 # Chromium's headless shell and the libraries it needs (apt runs inside the
-# Playwright installer). The driver is the one published with the app.
+# Playwright installer). The driver is the one published with the app; its
+# Node binary itself needs libatomic1, which the runtime image lacks (without
+# it the install step exits 127, 2026-12-29).
 COPY --from=build /app/.playwright /tmp/pw/.playwright
-RUN /tmp/pw/.playwright/node/linux-x64/node /tmp/pw/.playwright/package/cli.js install --with-deps --only-shell chromium \
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libatomic1 \
+ && chmod +x /tmp/pw/.playwright/node/linux-x64/node \
+ && /tmp/pw/.playwright/node/linux-x64/node /tmp/pw/.playwright/package/cli.js install --with-deps --only-shell chromium \
  && rm -rf /tmp/pw /var/lib/apt/lists/* \
  && chmod -R a+rX /ms-playwright
 # Data Protection keys live on a volume so they survive restarts and are
