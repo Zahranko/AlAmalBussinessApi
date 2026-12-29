@@ -101,6 +101,8 @@ jobs:
           META_AD_ACCOUNT: ${{ secrets.PROD_META_AD_ACCOUNT_ID }}
           # جود's post images (Google Gemini); unset = no images, no publishing.
           GEMINI_KEY: ${{ secrets.PROD_GEMINI_API_KEY }}
+          # The MCP server's bearer token (/mcp); unset or shorter than 32 = /mcp answers 404.
+          MCP_TOKEN: ${{ secrets.PROD_MCP_TOKEN }}
           # The whole Firebase service-account JSON; blank = phone push off.
           FCM_JSON: ${{ secrets.PROD_FIREBASE_SERVICE_ACCOUNT }}
           DIGEST: ${{ needs.build.outputs.digest }}
@@ -134,6 +136,8 @@ jobs:
             if [ -n "$META_AD_ACCOUNT" ]; then printf 'Meta__AdAccountId=%s\n' "$META_AD_ACCOUNT"; fi
             # Same rule: Gemini__ApiKey must be in ENV_KEYS first.
             if [ -n "$GEMINI_KEY" ]; then printf 'Gemini__ApiKey=%s\n' "$GEMINI_KEY"; fi
+            # Mcp__Token is in ENV_KEYS already (added 2026-12-29).
+            if [ -n "$MCP_TOKEN" ]; then printf 'Mcp__Token=%s\n' "$MCP_TOKEN"; fi
             # one line: an env file can't hold the key file's line breaks
             # (the private key's own "\n"s are escapes inside a JSON string, so they stay)
             printf 'Push__ServiceAccountJson=%s\n' "$(printf '%s' "$FCM_JSON" | tr -d '\r\n')"

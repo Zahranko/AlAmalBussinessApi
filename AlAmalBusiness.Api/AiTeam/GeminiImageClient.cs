@@ -6,15 +6,17 @@ using System.Text.Json;
 
 namespace AlAmalBusiness.Api.AiTeam
 {
-    // IAiImageClient over Google's Gemini image model (REST generateContent),
-    // then SkiaSharp crops the picture to Instagram's 4:5 portrait
-    // (1080x1350) and puts the hospital logo (embedded AiTeam/Assets/logo.png)
-    // on a white plate in the bottom-left corner.
+    // IAiImageClient over Google's Gemini image models (REST generateContent,
+    // imageConfig aspectRatio + imageSize, checked against Google's API
+    // reference 2026-12-29). Since 2026-12-29 it makes ONLY the photo: the
+    // logo, the words and the frame of a post are an HTML template rendered by
+    // PostTemplates/PlaywrightPostRenderer. SkiaSharp only crops the photo to
+    // the post shape and converts the rendered post to JPEG for Instagram.
     //
     // Config (Gemini section): ApiKey (secret, PROD_GEMINI_API_KEY; blank =
-    // off), ImageModel (default gemini-2.5-flash-image), ImageCostUsd (what
-    // one picture costs, counted in the team's monthly budget).
-    // AiTeam:PublicBaseUrl is where Meta downloads the finished images from.
+    // off), ImageModel / ImageSize / ImageCostUsd (the final photo),
+    // DraftModel / DraftImageSize / DraftCostUsd (Joud's drafts and edits).
+    // AiTeam:PublicBaseUrl is where Meta downloads the finished posts from.
     public sealed class GeminiImageClient : IAiImageClient
     {
         private const int Width = 1080;
@@ -70,180 +72,6 @@ namespace AlAmalBusiness.Api.AiTeam
         public bool HasDraftModel => _draftModel != _model;
 
         public string PublicUrl(Guid key) => $"{_publicBase}/api/public/ai-images/{key:N}.jpg";
-
-        public AiImageInput Logo => new() { Bytes = LogoBytes.Value, ContentType = "image/png" };
-
-        public IReadOnlyList<AiImageInput> HouseExamples => HouseBytes.Value
-            .Select(b => new AiImageInput { Bytes = b, ContentType = "image/jpeg" }).ToList();
-
-        // Every embedded AiTeam.house.*.jpg, in name order.
-        private static readonly Lazy<List<byte[]>> HouseBytes = new(() =>
-        {
-            var asm = typeof(GeminiImageClient).Assembly;
-            return asm.GetManifestResourceNames()
-                .Where(n => n.StartsWith("AiTeam.house.", StringComparison.Ordinal) && n.EndsWith(".jpg", StringComparison.Ordinal))
-                .OrderBy(n => n, StringComparer.Ordinal)
-                .Select(n =>
-                {
-                    using var s = asm.GetManifestResourceStream(n)!;
-                    using var ms = new MemoryStream();
-                    s.CopyTo(ms);
-                    return ms.ToArray();
-                })
-                .ToList();
-        });
-
-        public AiImageResult Prepare(byte[] upload)
-        {
-            try
-            {
-                return new AiImageResult { Success = true, Bytes = Shrink(upload), ContentType = "image/jpeg" };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Uploaded template unreadable");
-                return new AiImageResult { Error = "That file isn't a picture the server can read. Use a JPG or PNG." };
-            }
-        }
-
-        public AiImageResult PlaceLogo(byte[] picture, string aspect)
-        {
-            if (aspect is not ("4:5" or "1:1" or "16:9")) aspect = "4:5";
-            try
-            {
-                return new AiImageResult { Success = true, Bytes = WithLogoTopLeft(picture, HeightFor(aspect)), ContentType = "image/jpeg", Model = _model };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Couldn't put the logo on the template");
-                return new AiImageResult { Error = "The template was made but the logo couldn't be added.", Model = _model };
-            }
-        }
-
-        // A template's logo: the real one, top left, at its own size, as the
-        // hospital's own templates have it. Straight on a light background;
-        // on a dark or busy one, on a soft white plate so it still reads.
-        internal static byte[] WithLogoTopLeft(byte[] picture, int height)
-        {
-            using var source = SKBitmap.Decode(picture) ?? throw new InvalidOperationException("The picture could not be decoded.");
-            using var logo = SKBitmap.Decode(LogoBytes.Value) ?? throw new InvalidOperationException("The logo could not be decoded.");
-            using var surface = SKSurface.Create(new SKImageInfo(Width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
-            var canvas = surface.Canvas;
-            canvas.Clear(SKColors.White);
-            var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
-            var scale = Math.Max((float)Width / source.Width, (float)height / source.Height);
-            var w = source.Width * scale;
-            var h = source.Height * scale;
-            using (var src = SKImage.FromBitmap(source))
-                canvas.DrawImage(src, SKRect.Create((Width - w) / 2, (height - h) / 2, w, h), sampling);
-
-            // About 30% of the width, as on the hospital's template.
-            var logoWidth = Width * 0.3f;
-            var logoHeight = logo.Height * (logoWidth / logo.Width);
-            var box = SKRect.Create(50, 44, logoWidth, logoHeight);
-            if (!LightBehind(surface, SKRectI.Round(SKRect.Inflate(box, 12, 12))))
-            {
-                const float pad = 16;
-                var plate = SKRect.Inflate(box, pad, pad);
-                using var white = new SKPaint { Color = new SKColor(255, 255, 255, 248), IsAntialias = true };
-                canvas.DrawRoundRect(plate, 22, 22, white);
-            }
-            using (var logoImage = SKImage.FromBitmap(logo))
-                canvas.DrawImage(logoImage, box, sampling);
-
-            using var image = surface.Snapshot();
-            using var jpeg = image.Encode(SKEncodedImageFormat.Jpeg, 92);
-            return jpeg.ToArray();
-        }
-
-        // Light and calm enough for the navy and grey logo: bright on
-        // average and without much going on.
-        private static bool LightBehind(SKSurface surface, SKRectI area)
-        {
-            area.Intersect(SKRectI.Create(0, 0, surface.Canvas.DeviceClipBounds.Width, surface.Canvas.DeviceClipBounds.Height));
-            if (area.IsEmpty) return true;
-            using var bmp = new SKBitmap(new SKImageInfo(area.Width, area.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
-            if (!surface.ReadPixels(bmp.Info, bmp.GetPixels(), bmp.RowBytes, area.Left, area.Top)) return true;
-            var px = bmp.GetPixelSpan();
-            double sum = 0, sq = 0; var n = 0;
-            for (var y = 0; y < bmp.Height; y += 2)
-                for (var x = 0; x < bmp.Width; x += 2)
-                {
-                    var o = y * bmp.RowBytes + x * 4;
-                    var l = 0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2];
-                    sum += l; sq += l * l; n++;
-                }
-            var mean = sum / n;
-            var sd = Math.Sqrt(Math.Max(0, sq / n - mean * mean));
-            return mean >= 215 && sd <= 22;
-        }
-
-        public bool HasPhotoArea(byte[] template)
-        {
-            try
-            {
-                return TemplateFrame.HasPhotoArea(template, Width, HeightFor(AspectOf(template)));
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Couldn't read the template's photo area");
-                return false;
-            }
-        }
-
-        public AiImageResult Frame(byte[] photo, byte[] template, string aspect)
-        {
-            if (aspect is not ("4:5" or "1:1" or "16:9")) aspect = "4:5";
-            try
-            {
-                return new AiImageResult { Success = true, Bytes = Compose(photo, false, HeightFor(aspect), template), ContentType = "image/jpeg", Model = _model };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Couldn't put the template on the photo");
-                return new AiImageResult { Error = "The template couldn't be put on the picture.", Model = _model };
-            }
-        }
-
-        public string AspectOf(byte[] image)
-        {
-            try
-            {
-                using var codec = SKCodec.Create(new MemoryStream(image));
-                if (codec == null) return "4:5";
-                var r = (double)codec.Info.Width / codec.Info.Height;
-                // Between the shapes' ratios (0.8, 1, 1.78).
-                return r < 0.9 ? "4:5" : r < 1.35 ? "1:1" : "16:9";
-            }
-            catch
-            {
-                return "4:5";
-            }
-        }
-
-        public async Task<AiImageResult> GenerateAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, bool addLogo = true, string aspect = "4:5", CancellationToken ct = default)
-        {
-            var drawn = await DrawAsync(prompt, references, aspect, ct);
-            if (!drawn.Success) return drawn;
-            var done = Finish(drawn.Bytes, addLogo, aspect);
-            done.CostUsd = drawn.CostUsd;
-            return done;
-        }
-
-        public AiImageResult Finish(byte[] drawn, bool addLogo, string aspect, byte[]? template = null)
-        {
-            if (aspect is not ("4:5" or "1:1" or "16:9")) aspect = "4:5";
-            try
-            {
-                return new AiImageResult { Success = true, Bytes = Compose(drawn, addLogo, HeightFor(aspect), template), ContentType = "image/jpeg", Model = _model };
-            }
-            catch (Exception ex)
-            {
-                // A missing native SkiaSharp library lands here too, not in a crash.
-                _logger.LogError(ex, "Couldn't put the logo on the AI image");
-                return new AiImageResult { Error = "The picture was made but the logo couldn't be added.", Model = _model };
-            }
-        }
 
         public async Task<AiImageResult> DrawAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, string aspect = "4:5", CancellationToken ct = default, bool draft = false)
         {
@@ -313,10 +141,10 @@ namespace AlAmalBusiness.Api.AiTeam
                 return fail("The image service's answer could not be read.");
             }
 
-            // Cropped to the post size, no logo yet: what جود checks and edits.
+            // Cropped to the post shape: the photo Joud checks, edits and keeps.
             try
             {
-                return new AiImageResult { Success = true, Bytes = Compose(raw, false, HeightFor(aspect)), ContentType = "image/jpeg", Model = model, CostUsd = cost };
+                return new AiImageResult { Success = true, Bytes = Crop(raw, HeightFor(aspect)), ContentType = "image/jpeg", Model = model, CostUsd = cost };
             }
             catch (Exception ex)
             {
@@ -347,18 +175,7 @@ namespace AlAmalBusiness.Api.AiTeam
             return null;
         }
 
-        private static readonly Lazy<byte[]> LogoBytes = new(() =>
-        {
-            using var s = typeof(GeminiImageClient).Assembly.GetManifestResourceStream("AiTeam.logo.png")
-                ?? throw new InvalidOperationException("The embedded logo AiTeam.logo.png is missing.");
-            using var ms = new MemoryStream();
-            s.CopyTo(ms);
-            return ms.ToArray();
-        });
-
-        // Cover-crop to 1080x1350, then (addLogo) the logo on a white rounded
-        // plate, bottom-left, 40px in from the edges.
-        // A template as uploaded: its own shape, longest side at most 1350.
+        // A small JPEG copy (longest side maxSide) for a model to look at.
         public AiImageResult Thumb(byte[] picture, int maxSide)
         {
             try
@@ -387,57 +204,40 @@ namespace AlAmalBusiness.Api.AiTeam
             return jpeg.ToArray();
         }
 
-        internal static byte[] Compose(byte[] picture, bool addLogo = true, int height = 1350, byte[]? template = null)
+        // The rendered post (PNG) as the JPEG Instagram takes.
+        public AiImageResult Jpeg(byte[] picture)
         {
-            var Height = height;
-            using var source = SKBitmap.Decode(picture) ?? throw new InvalidOperationException("The image model's picture could not be decoded.");
-            using var logo = SKBitmap.Decode(LogoBytes.Value) ?? throw new InvalidOperationException("The logo could not be decoded.");
+            try
+            {
+                using var source = SKBitmap.Decode(picture) ?? throw new InvalidOperationException("The picture could not be decoded.");
+                using var surface = SKSurface.Create(new SKImageInfo(source.Width, source.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+                surface.Canvas.Clear(SKColors.White);
+                using (var src = SKImage.FromBitmap(source)) surface.Canvas.DrawImage(src, 0, 0);
+                using var image = surface.Snapshot();
+                using var jpeg = image.Encode(SKEncodedImageFormat.Jpeg, 92);
+                return new AiImageResult { Success = true, Bytes = jpeg.ToArray(), ContentType = "image/jpeg", Model = _model };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Couldn't convert the post to JPEG");
+                return new AiImageResult { Error = "The post was made but couldn't be saved.", Model = _model };
+            }
+        }
 
-            using var surface = SKSurface.Create(new SKImageInfo(Width, Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        // Cover-crop to 1080 wide at the post shape. JPEG.
+        internal static byte[] Crop(byte[] picture, int height = 1350)
+        {
+            using var source = SKBitmap.Decode(picture) ?? throw new InvalidOperationException("The image model's picture could not be decoded.");
+            using var surface = SKSurface.Create(new SKImageInfo(Width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
             var canvas = surface.Canvas;
             canvas.Clear(SKColors.White);
-            var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
-
-            var scale = Math.Max((float)Width / source.Width, (float)Height / source.Height);
+            var scale = Math.Max((float)Width / source.Width, (float)height / source.Height);
             var w = source.Width * scale;
             var h = source.Height * scale;
             using (var src = SKImage.FromBitmap(source))
-                canvas.DrawImage(src, SKRect.Create((Width - w) / 2, (Height - h) / 2, w, h), sampling);
-
-            // A template with a photo area goes on over the photograph,
-            // exactly as uploaded, its photo area left open.
-            if (template != null)
-                using (var frame = TemplateFrame.Build(template, Width, Height))
-                    if (frame != null) TemplateFrame.Draw(canvas, frame);
-
-            const float margin = 40, pad = 18, logoHeight = 92;
-            var logoTop = Height - margin - logoHeight - pad * 2;
-            // No plate means the template brings the logo, and with it its own
-            // footer (the contact bar with phone, address, website) along the
-            // bottom, about the bottom 10%.
-            var templateFooter = Height * 0.12f;
-            // The template's own contact bar back on top, sharp: the image
-            // model's copy of it is soft.
-            if (!addLogo && template != null) TemplateFooter.Restore(canvas, template, Width, Height, Height - templateFooter);
-
-            if (!addLogo)
-            {
-                using var plain = surface.Snapshot();
-                using var plainJpeg = plain.Encode(SKEncodedImageFormat.Jpeg, 90);
-                return plainJpeg.ToArray();
-            }
-
-            var logoWidth = logo.Width * (logoHeight / logo.Height);
-            var plate = SKRect.Create(margin, Height - margin - logoHeight - pad * 2, logoWidth + pad * 2, logoHeight + pad * 2);
-            using (var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 40), IsAntialias = true, MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 8) })
-                canvas.DrawRoundRect(SKRect.Create(plate.Left, plate.Top + 4, plate.Width, plate.Height), 26, 26, shadow);
-            using (var white = new SKPaint { Color = new SKColor(255, 255, 255, 240), IsAntialias = true })
-                canvas.DrawRoundRect(plate, 26, 26, white);
-            using (var logoImage = SKImage.FromBitmap(logo))
-                canvas.DrawImage(logoImage, SKRect.Create(plate.Left + pad, plate.Top + pad, logoWidth, logoHeight), sampling);
-
+                canvas.DrawImage(src, SKRect.Create((Width - w) / 2, (height - h) / 2, w, h), new SKSamplingOptions(SKCubicResampler.Mitchell));
             using var image = surface.Snapshot();
-            using var jpeg = image.Encode(SKEncodedImageFormat.Jpeg, 90);
+            using var jpeg = image.Encode(SKEncodedImageFormat.Jpeg, 92);
             return jpeg.ToArray();
         }
     }

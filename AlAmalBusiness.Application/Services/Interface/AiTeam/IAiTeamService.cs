@@ -24,11 +24,12 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         Task<AiTeamResult<AiPostResponse>> OwnerDecisionAsync(int id, AiOwnerDecisionDTO dto, string userId);
         // دانة and جود finish an Approved post: Ready.
         Task<AiTeamResult<AiPostResponse>> ProduceAsync(int id);
+        Task<AiTeamResult<AiPostResponse>> CreatePostFromTopicAsync(string topic, string? template);
 
         // ---------- the image and publishing ----------
 
         // جود makes (or remakes) a Ready post's image.
-        Task<AiTeamResult<AiPostResponse>> MakeImageAsync(int id, string? note = null, string? userId = null, int? templateId = null);
+        Task<AiTeamResult<AiPostResponse>> MakeImageAsync(int id, string? note = null, string? userId = null, string? template = null);
         // The owner sends a Ready post: now (سلمى posts it during the request)
         // or at a time (Scheduled; the worker posts it).
         Task<AiTeamResult<AiPostResponse>> PublishAsync(int id, AiPublishDTO dto, string userId);
@@ -39,14 +40,6 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         // The public image endpoint Meta downloads from.
         Task<(byte[] Bytes, string ContentType)?> GetImageAsync(Guid key);
 
-        // Post templates (AiTeamService.Templates.cs).
-        Task<List<AiTemplateResponse>> GetTemplatesAsync();
-        Task<(byte[] Bytes, string ContentType)?> GetTemplateImageAsync(int id);
-        Task<AiTeamResult<AiTemplateResponse>> UploadTemplateAsync(AiTemplateUploadDTO dto, string userId);
-        Task<AiTeamResult<AiTemplateResponse>> CreateTemplateAsync(AiTemplateCreateDTO dto, string userId);
-        Task<AiTeamResult<AiTemplateResponse>> EnhanceTemplateAsync(int id, AiTemplateEnhanceDTO dto, string userId);
-        Task<AiTeamResult<AiTemplateResponse>> UpdateTemplateAsync(int id, AiTemplateUpdateDTO dto);
-        Task<AiTeamResult<bool>> DeleteTemplateAsync(int id);
 
         // ريم reads the last 30 days of CRM leads.
         Task<AiTeamResult<AiAnalysisResponse>> RunAnalysisAsync(string userId);

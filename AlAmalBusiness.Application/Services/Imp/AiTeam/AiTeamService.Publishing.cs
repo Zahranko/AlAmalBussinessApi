@@ -179,64 +179,6 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             return text.Length <= CaptionMax ? text : text[..CaptionMax];
         }
 
-        // What the image model is asked for: the designer's picture idea, her
-        // palette, and the hospital's hard rules. No text in the picture: image
-        // models write Arabic badly, and the caption carries the words.
-        private static string ShapeText(string aspect) => aspect switch
-        {
-            "1:1" => "Square 1:1 composition",
-            "16:9" => "Wide 16:9 landscape composition",
-            _ => "Vertical 4:5 composition",
-        };
-
-        // The picture request (cut down 2026-12-29, the owner's call: "let
-        // the AI decide how to create photos and posts"). No camera, style,
-        // palette, layout or house look from us: only the post, the template
-        // if one is picked, the brand, Reem's lessons, the standing decisions,
-        // the owner's notes and the safety rules. Joud's own brief step
-        // decides everything else.
-        private static string ImagePrompt(AiPost post, IReadOnlyList<string> ownerNotes, AiTemplate? template, string aspect = "4:5", IReadOnlyList<string>? market = null, IReadOnlyList<string>? decisions = null,
-            AiTeamSettings? brand = null, AiStyleGuide? style = null, bool photoOnly = false)
-        {
-            // photoOnly: the template has a photo area and the server lays it
-            // over the picture afterwards; the model draws the picture alone.
-            var framed = photoOnly && template != null;
-            var withTemplate = framed
-                ? "Draw ONLY the picture that goes inside the hospital's frame, full bleed: it must fill the whole image edge to edge, with no frame, border, " +
-                  "margin or panel, and no logo or text. The hospital's frame (its logo at the top left, waves and a contact bar along the bottom third) " +
-                  "is laid over it afterwards, so keep the main subject away from the top-left corner and the bottom third.\n" +
-                  (string.IsNullOrWhiteSpace(template!.Notes) ? "" : $"Notes on the hospital's template (may be in Arabic): {template.Notes}\n")
-                : template == null ? "" :
-                $"The attached image is the hospital's post template (\"{template.Name}\"). Make the post IN THIS TEMPLATE: " +
-                "keep its layout, frame, shapes, colours" + (template.HasLogo ? " and the logo exactly where and as they are" : "") +
-                "; fill only its photo / placeholder area. Keep any text already in the template exactly as written; add no new text.\n" +
-                (string.IsNullOrWhiteSpace(template.Notes) ? "" : $"How to use this template (follow it; it may be in Arabic): {template.Notes}\n");
-            return
-                withTemplate +
-                "Create the picture for a social media post by Al Amal Hospital, a women's and maternity hospital in Amman, Jordan. " +
-                "You decide everything about it: the idea, the style, the composition, the colours and the mood.\n" +
-                $"The post: {post.Title} ({post.Procedure}). Its idea (may be in Arabic): {post.Idea}\n" +
-                (string.IsNullOrWhiteSpace(post.Caption) ? "" : $"The post's caption, for context (Arabic): {(post.Caption.Length > 600 ? post.Caption[..600] : post.Caption)}\n") +
-                (brand == null ? "" : BrandEn(brand) + "\n") +
-                "Safety rules (always): " +
-                (template == null || framed
-                    ? "no text, letters, numbers, signs, logos or watermarks anywhere in the image; "
-                    : "no new text, letters, numbers, signs, logos or watermarks beyond what the template already has; ") +
-                "people, if any, dressed modestly and appropriately for Jordan; no recognisable patient faces; " +
-                "nothing graphic, no needles in skin, no blood, no nudity. " +
-                ShapeText(aspect) + (template == null || framed ? "." : ", the same shape as the template; show the whole template, cut nothing off.") +
-                (market == null || market.Count == 0 ? "" :
-                    "\nWhat works visually in the local market (the analyst's advice, may be in Arabic; use it where it fits, never copy a competitor):\n- " +
-                    string.Join("\n- ", market.Take(6))) +
-                StyleEn(style) +
-                (decisions == null || decisions.Count == 0 ? "" :
-                    "\nThe hospital management's standing decisions for its designs (may be in Arabic; follow them, never against the safety rules):\n- " + string.Join("\n- ", decisions)) +
-                (ownerNotes.Count == 0 ? "" :
-                    "\nThe hospital's marketing lead rejected earlier versions. Follow her corrections exactly " +
-                    "(they override your own choices, but never the safety rules); the last one matters most:\n" +
-                    string.Join("\n", ownerNotes.Select((n, i) => $"{i + 1}. {n}")));
-        }
-
         private static DateTime TrimSeconds(DateTime t) => new(t.Year, t.Month, t.Day, t.Hour, t.Minute, 0);
     }
 }

@@ -143,6 +143,16 @@ builder.Services.AddScoped<ICarCheckService, CarCheckService>();
 builder.Services.AddScoped<ICarTripService, CarTripService>();
 builder.Services.AddScoped<IFuelService, FuelService>();
 builder.Services.AddScoped<AlAmalBusiness.Application.Services.Interface.AiTeam.IAiTeamService, AlAmalBusiness.Application.Services.Imp.AiTeam.AiTeamService>();
+// HTML post templates (2026-12-29): one folder store and one Chromium renderer,
+// shared by the website's endpoints and the MCP server.
+builder.Services.AddSingleton<AlAmalBusiness.Application.Services.Interface.PostTemplates.IPostTemplateStore, AlAmalBusiness.Api.PostTemplates.FolderPostTemplateStore>();
+builder.Services.AddSingleton<AlAmalBusiness.Application.Services.Interface.PostTemplates.IPostRenderer, AlAmalBusiness.Api.PostTemplates.PlaywrightPostRenderer>();
+builder.Services.AddScoped<AlAmalBusiness.Api.PostTemplates.PostTemplatePreviewer>();
+// The MCP server (Claude makes templates and asks for posts): stateless
+// streamable HTTP at /mcp, behind McpTokenGuard (Mcp:Token; blank = off).
+builder.Services.AddMcpServer()
+    .WithHttpTransport(options => options.Stateless = true)
+    .WithTools<AlAmalBusiness.Api.PostTemplates.PostTemplateMcpTools>();
 // The AI team's models. Claude by default; Gemini when AiTeam:Provider is
 // "gemini", or when it is blank, Anthropic:ApiKey is blank and Gemini:ApiKey
 // is set (the user's test setup, 2026-12-26: one Gemini key runs everyone).
@@ -600,6 +610,8 @@ app.UseCors("Frontend");
 // Add this high up in your Program.cs pipeline, before app.UseRateLimiter()
 
 app.UseRateLimiter();
+// /mcp answers only "Authorization: Bearer <Mcp:Token>" (404 when no token is set).
+AlAmalBusiness.Api.PostTemplates.McpTokenGuard.UseMcpTokenGuard(app, builder.Configuration);
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -613,6 +625,8 @@ app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks
     .AllowAnonymous().DisableRateLimiting();
 app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") })
     .AllowAnonymous().DisableRateLimiting();
+// The guard above is its authentication: the JWT fallback policy doesn't apply.
+app.MapMcp(AlAmalBusiness.Api.PostTemplates.McpTokenGuard.Path).AllowAnonymous();
 app.MapHub<LeadHub>("/hubs/leads");
 // The solving agents' live queue. Grouped by desk inside the hub, not
 // broadcast like LeadHub — see TicketHub.

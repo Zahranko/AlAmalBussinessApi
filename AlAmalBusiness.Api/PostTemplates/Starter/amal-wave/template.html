@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; box-sizing: border-box; }
+  body {
+    width: 1080px; height: 1350px; position: relative; overflow: hidden;
+    font-family: Amal; background: #fff; color: #0A2F5C;
+  }
+  /* The photo box comes from config.json (photo.x/y/width/height/focusX/focusY). */
+  .photo {
+    position: absolute; left: var(--photo-x); top: var(--photo-y);
+    width: var(--photo-w); height: var(--photo-h);
+    object-fit: cover; object-position: var(--photo-focus-x) var(--photo-focus-y);
+  }
+  svg { position: absolute; inset: 0; }
+  .top {
+    position: absolute; top: 52px; right: 64px; left: 64px; height: 92px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .logo { height: 92px; display: block; }
+  .category {
+    font-weight: 500; font-size: 28px; line-height: 1.2; white-space: nowrap;
+    background: #0A2F5C; color: #fff; padding: 10px 26px 12px; border-radius: 40px;
+    max-width: 520px;
+  }
+  /* Each text slot is a fixed box: the text must fit inside it (the renderer
+     checks; nothing is clipped, so a tall mark is never cut off). */
+  .line { position: absolute; right: 64px; left: 64px; height: 90px; white-space: nowrap; }
+  .line span { display: inline-block; vertical-align: top; font-size: 66px; line-height: 90px; font-weight: 700; }
+  .line1 { top: 166px; }
+  .line2 { top: 256px; color: #0878B8; }
+</style>
+</head>
+<body>
+  <img class="photo" data-slot="photo" src="{{photo}}" alt="">
+  <svg viewBox="0 0 1080 1350" aria-hidden="true">
+    <path fill="#19A9D6" d="M0 0H1080V1350H1046C1094 1040 985 760 918 600C895 540 892 460 904 390C660 355 330 462 0 438Z"/>
+    <path fill="#0A2F5C" d="M1080 384V900C1070 760 985 640 955 560C930 490 928 430 936 300H1080Z"/>
+    <path fill="#fff" d="M0 0H1080V400C740 340 340 442 0 420Z"/>
+    <path fill="#19A9D6" d="M0 1240C300 1180 640 1330 1080 1130V1350H0Z"/>
+    <path fill="#0A2F5C" d="M0 1262C300 1204 640 1350 1080 1160V1350H0Z"/>
+  </svg>
+  <div class="top">
+    <img class="logo" data-slot="logo" src="{{logo}}" alt="">
+    <div class="category" data-slot="category"><span>{{category}}</span></div>
+  </div>
+  <div class="line line1" data-slot="line1"><span>{{line1}}</span></div>
+  <div class="line line2" data-slot="line2"><span>{{line2}}</span></div>
+</body>
+</html>

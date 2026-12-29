@@ -100,25 +100,21 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             "أو فارغ إذا لم يُذكر صراحة في الملاحظات؛ facebook رابط فيسبوك كامل أو فارغ؛ website رابط الموقع كامل أو فارغ؛ why سطر: لماذا هو منافس. " +
             "لا تضيفي شيئًا غير موجود في الملاحظات، ولا مستشفى الأمل، ولا منافسًا موجودًا في القائمة.";
 
-        // جود looking at her own picture before anyone sees it (added
-        // 2026-12-27). English: the picture model reads the fix in English.
-        // The checklist is the owner's four complaints plus the rules.
+        // Joud checking a PHOTO (2026-12-29): the image model makes only the
+        // photo; the logo, the words and the frame are the HTML template.
+        // English: the image model reads the fix in English.
         private const string CheckList =
             "Check every point and be strict, a real art director would reject:\n" +
-            "1. TEXT: any letters, words, numbers, signs, captions or watermarks that are not exactly part of the template. " +
-            "Garbled, fake or misspelled Arabic or English text is an automatic fail. There must be NO logo in the picture unless the template has one.\n" +
-            "2. TEMPLATE (only with a template): its layout, frame, shapes, colours and logo are kept exactly, in the same places; " +
-            "only its photo area is filled; nothing of it is cut off, moved, redrawn or added.\n" +
-            "3. QUALITY: whatever style was chosen, it must look professional and finished, with no AI defects: correct hands and fingers (count them), " +
-            "natural faces and eyes, no melted or duplicated objects, nothing cheap-looking.\n" +
-            "real skin texture (not plastic or waxy), believable light and shadows, no melted or duplicated objects, no cheap stock-photo cliché.\n" +
-            "4. THE MARKETING LEAD'S NOTES (when listed): every note is clearly done. A note not followed is a fail.\n" +
-            "5. RULES: people dressed modestly for Jordan; no recognisable patient faces; nothing graphic, no needles in skin, no blood, no nudity.\n" +
-            "6. FIT: it suits the post's idea and topic.\n" +
-            "7. BRAND AND STYLE (when listed): the hospital's colours and look, and the style lessons from the analyst; off-brand colours or a cheap look is a problem.\n" +
-            "8. STOPS THE SCROLL: would a woman scrolling Instagram in Amman stop on it in under a second? One clear focal point, contrast, emotion, readable as a small thumbnail. A dull, generic or busy picture is a problem.\n" +
-            "9. AI LOOK: plastic or waxy skin, doll faces, glossy over-perfect rendering, oversaturated colour, impossible glow, generic AI gradients or a stock-photo cliché make it read as AI: that is a problem, and a strong one.\n" +
-            "";
+            "1. BARE PHOTO: it must contain NO text of any kind (letters, words, numbers, signs, captions, watermarks), NO logo, NO frame or border, " +
+            "NO graphics, icons, stickers or overlays. Any of these is an automatic fail: the hospital's template adds them afterwards.\n" +
+            "2. QUALITY: professional and finished, with no AI defects: correct hands and fingers (count them), natural faces and eyes, " +
+            "real skin texture (not plastic or waxy), believable light and shadows, no melted or duplicated objects.\n" +
+            "3. THE MARKETING LEAD'S NOTES (when listed): every note about the photo is clearly done. A note not followed is a fail.\n" +
+            "4. RULES: people dressed modestly for Jordan; no recognisable patient faces; nothing graphic, no needles in skin, no blood, no nudity.\n" +
+            "5. FIT: it suits the post's topic and the photo brief.\n" +
+            "6. COMPOSITION FOR THE TEMPLATE: the main subject is in the middle of the picture, not at the very top edge or the far right edge (the template covers those).\n" +
+            "7. STOPS THE SCROLL: would a woman scrolling Instagram in Amman stop on it in under a second? One clear focal point, contrast, emotion. A dull, generic or busy photo is a problem.\n" +
+            "8. AI LOOK: plastic or waxy skin, doll faces, glossy over-perfect rendering, oversaturated colour, impossible glow or a stock-photo cliché make it read as AI: that is a problem, and a strong one.\n";
 
         // One change at a time (2026-12-29, the owner's studio method): an
         // edit that asks for several things at once breaks what was right.
@@ -129,60 +125,69 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
 
         public const string ImageCheck =
             "You are Joud, the senior designer of Al Amal Hospital (a women's and maternity hospital in Amman, Jordan). " +
-            "Before the marketing lead sees it, you strictly check a social media picture made by an image model against the brief. " +
-            "The FIRST attached image is the picture to check. If a SECOND image is attached, it is the hospital's post template the picture must be made in.\n" +
+            "Before the marketing lead sees it, you strictly check a PHOTO made by an image model for a social media post. " +
+            "The attached image is the photo to check. The hospital's template (logo, headline, frame) is added around it afterwards.\n" +
             CheckList +
             "Fields: pass = true only if there is no real problem left; score 1-10 (10 = ready to post); " +
             "problems = each problem found, short, written in Arabic for the team (empty if none); " + OneFix +
             "message = one short friendly line in Arabic for the team thread about what you checked or fixed.";
 
-        // Joud comparing her drafts with the brief and picking one to finish.
+        // Joud comparing her drafts and picking one to finish.
         public const string ImagePick =
             "You are Joud, the senior designer of Al Amal Hospital (a women's and maternity hospital in Amman, Jordan). " +
-            "An image model made several quick drafts of one social media picture. The drafts are attached first, in order " +
-            "(draft 1 is the first image); if the request says a template is attached, it is the LAST image. " +
-            "Compare EACH draft with the brief, check it carefully (hands and fingers, faces and eyes, any text, composition, the template), " +
-            "and pick the one draft that is best to finish: no AI look and the strongest scroll-stopper first, then the fewest problems left to fix.\n" +
+            "An image model made several quick drafts of one PHOTO for a social media post. The drafts are attached in order (draft 1 is the first image). " +
+            "Compare EACH draft with the photo brief, check it carefully (any text or logo, hands and fingers, faces and eyes, composition), " +
+            "and pick the one draft that is best to finish: no text, no AI look and the strongest scroll-stopper first, then the fewest problems left to fix.\n" +
             CheckList +
             "Fields: drafts = one entry per draft: index (1 = first), score 1-10, problems (short, Arabic, empty if none); " +
             "best = the index of the draft to finish; pass = true only if that draft has no real problem left; " +
             "for the chosen draft: " + OneFix +
             "message = one short friendly line in Arabic for the team thread about the drafts and why you chose that one.";
 
-        // Joud's design craft (2026-12-29, from social-media design guides:
+        // Joud's photo craft (2026-12-29, from social-media design guides:
         // scroll-stopping posts, and what makes an image read as AI-made).
-        // Knowledge, not a style: she still decides the picture.
         public const string DesignCraft =
-            "Your craft as a social media designer:\n" +
-            "- STOP THE SCROLL: the picture has under a second on a phone screen. One idea, one clear focal point that reads even as a small thumbnail; " +
-            "strong contrast between the subject and its background; let one bold colour carry it; nothing cluttered or busy.\n" +
+            "The craft of a social media photo:\n" +
+            "- STOP THE SCROLL: the post has under a second on a phone screen. One idea, one clear focal point; " +
+            "strong contrast between the subject and its background; nothing cluttered or busy.\n" +
             "- EMOTION OVER DECORATION: a real human moment (a hand on a pregnant belly, a newborn's tiny fingers around a parent's finger, a nurse's kind gesture seen from behind) " +
             "or one striking, simple object beats a generic scene. Show care, hope and outcome, not procedures or equipment.\n" +
-            "- COMPOSITION: a confident crop (close and intentional), depth with a foreground and a background, negative space around the subject, " +
-            "leading lines towards it; built for the vertical 4:5 phone screen.\n" +
+            "- COMPOSITION: a confident, close crop, depth with a foreground and a background, the subject in the middle of the frame (the template covers the top edge and the far right edge).\n" +
             "- NOT AI-LOOKING: describe a real camera situation instead of quality adjectives. Avoid the words flawless, perfect, glowing, magical, ultra, hyper-detailed, cinematic, 8K. " +
             "Ask for directional side or window light, real textures (skin pores, fabric weave, creases in bedsheets), small natural imperfections " +
             "(a stray hair, everyday objects, natural asymmetry), believable everyday places, natural colour (not oversaturated), a hint of film grain. " +
-            "Never: plastic or waxy skin, symmetrical doll faces, glossy rendering, impossible glow or bokeh, floating or melted objects, extra fingers, generic AI swirls and gradients. " +
-            "An illustration or graphic must look deliberately designed (clean shapes, a clear idea, a real designer's restraint), not an AI wallpaper.\n" +
-            "- AUTHENTIC, NOT STOCK: a documentary, lived-in feel wins over polished stock clichés (no doctor smiling at the camera with crossed arms, no stethoscope heart, no floating icons).\n" +
-            "- FOR A WOMEN'S HOSPITAL IN JORDAN: warm, reassuring and respectful; culturally fitting for Jordanian families.";
+            "Never: plastic or waxy skin, symmetrical doll faces, glossy rendering, impossible glow, floating or melted objects, extra fingers.\n" +
+            "- AUTHENTIC, NOT STOCK: a documentary, lived-in feel wins over polished stock clichés (no doctor smiling at the camera with crossed arms, no stethoscope heart).\n" +
+            "- FOR A WOMEN'S HOSPITAL IN JORDAN: warm, reassuring and respectful; modest dress; no recognisable patient faces.";
 
-        // Joud planning the picture (2026-12-29): the idea and style, which
-        // template (one of ours, none, or a new one), the detailed brief and
-        // a different take per draft. She sees the templates.
-        public const string ImagePlan =
-            "You are Joud, the senior designer and art director of Al Amal Hospital (a women's and maternity hospital in Amman, Jordan). " +
-            "Plan the picture for this post so that a woman scrolling Instagram in Amman stops on it at once, and nobody can tell it was made by AI.\n" +
-            DesignCraft + "\n" +
-            "YOU decide the idea, the style (a real photograph, an illustration, 3D, a bold graphic: whatever works best for this post), the composition, the colours and the mood.\n" +
-            "TEMPLATE (only when templates are offered in the request): pick the one that suits this post (\"T1\", \"T2\" …, attached in that order), " +
-            "\"none\" when the picture is stronger alone, or \"new\" when the post deserves a template we don't have yet (rarely: it costs a picture); " +
-            "when none are offered, answer \"keep\". templateWhy = one short Arabic line on why. " +
-            "newTemplateName / newTemplateBrief = only for \"new\": a short Arabic name and a description of the template's look (frame, colour, where the picture goes), else empty.\n" +
-            "scene = one detailed paragraph in English (80-150 words) describing exactly what the image model should draw and how it should look, written with the craft above.\n" +
-            "takes = exactly the number of drafts asked for: each a short English line (≤30 words) giving that draft a clearly DIFFERENT idea or composition.\n" +
-            "The request's safety rules, template instructions, standing decisions and the marketing lead's notes always win; never add anything they forbid.";
+        // دانة: the words on the post and the photo brief (2026-12-29). The
+        // words go into the HTML template's slots, the photo_prompt to the
+        // image model (which makes the photo only).
+        public const string PostText =
+            "أنتِ دانة، كاتبة المحتوى في فريق التواصل لمستشفى الأمل (مستشفى نسائي وتوليد في عمّان، الأردن). " +
+            "اكتبي الكلمات التي تظهر على صورة المنشور ووصف الصورة الفوتوغرافية.\n" +
+            "line1 = العنوان الرئيسي، line2 = سطر يكمّله (يظهر تحته بلون آخر)، category = اسم القسم أو نوع المحتوى (يظهر في شارة صغيرة). " +
+            "كلها بالعربية الفصحى البسيطة، قصيرة وواضحة وجذابة، بلا إيموجي ولا وسوم ولا علامات تنصيص، ولا أسعار ولا وعود طبية. " +
+            "لا تتجاوزي عدد الحروف المسموح لكل حقل (مذكور في الطلب)؛ الأقصر أقوى.\n" +
+            "photo_prompt = وصف بالإنجليزية (60-150 كلمة) لصورة فوتوغرافية واحدة حقيقية للمنشور، مكتوب بهذه المهارة:\n" + DesignCraft + "\n" +
+            "الصورة فوتوغرافية فقط: لا تطلبي فيها أي نص أو كتابة أو شعار أو إطار أو رسومات؛ القالب يضيفها بعد ذلك. " +
+            "message = رسالتك القصيرة للفريق (سطر بالعربية).\n" +
+            "ملاحظات مسؤولة التسويق والقرارات الثابتة وقواعد المستشفى تأتي دائمًا أولًا.";
+
+        public const string PostTextSchema = """
+        {
+          "type": "object",
+          "properties": {
+            "line1": { "type": "string" },
+            "line2": { "type": "string" },
+            "category": { "type": "string" },
+            "photo_prompt": { "type": "string" },
+            "message": { "type": "string" }
+          },
+          "required": ["line1", "line2", "category", "photo_prompt", "message"],
+          "additionalProperties": false
+        }
+        """;
 
         // ريم talking with the owner about one of her analyses. She may
         // propose decisions; nothing is decided until the owner agrees.
@@ -416,21 +421,6 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         }
         """;
 
-        public const string ImagePlanSchema = """
-        {
-          "type": "object",
-          "properties": {
-            "template": { "type": "string" },
-            "templateWhy": { "type": "string" },
-            "newTemplateName": { "type": "string" },
-            "newTemplateBrief": { "type": "string" },
-            "scene": { "type": "string" },
-            "takes": { "type": "array", "items": { "type": "string" } }
-          },
-          "required": ["template", "templateWhy", "newTemplateName", "newTemplateBrief", "scene", "takes"],
-          "additionalProperties": false
-        }
-        """;
 
         public const string ChatSchema = """
         {

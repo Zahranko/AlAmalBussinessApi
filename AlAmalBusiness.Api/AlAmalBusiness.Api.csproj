@@ -32,6 +32,8 @@
         <PrivateAssets>all</PrivateAssets>
       </PackageReference>
       <PackageReference Include="Microsoft.OpenApi" Version="1.6.14" />
+      <PackageReference Include="Microsoft.Playwright" Version="1.66.1" />
+      <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
       <PackageReference Include="SkiaSharp" Version="4.159.0" />
       <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
       <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
@@ -42,10 +44,14 @@
     </ItemGroup>
 
     <ItemGroup>
-      <!-- The logo جود puts on every AI team post image (GeminiImageClient): the full logo, mark and name, 296x92. -->
+      <!-- The hospital's logo, in every HTML post template's {{logo}} slot (PostTemplates/PostAssets). -->
       <EmbeddedResource Include="AiTeam\Assets\logo.png" LogicalName="AiTeam.logo.png" />
-      <!-- The hospital's own past posts: the house look جود studies (colours, layout, ideas). -->
-      <EmbeddedResource Include="AiTeam\Assets\house\*.jpg" LogicalName="AiTeam.house.%(Filename).jpg" />
+      <!-- HTML post templates (2026-12-29): IBM Plex Sans Arabic (OFL) and the first template, from the owner's make_post.py. -->
+      <EmbeddedResource Include="PostTemplates\Assets\*.woff2" LogicalName="PostTemplates.%(Filename).woff2" />
+      <EmbeddedResource Include="PostTemplates\Starter\amal-wave\template.html" LogicalName="PostTemplates.Starter.amal-wave.template.html" />
+      <EmbeddedResource Include="PostTemplates\Starter\amal-wave\config.json" LogicalName="PostTemplates.Starter.amal-wave.config.json" />
+      <Content Remove="PostTemplates\Starter\**" />
+      <None Remove="PostTemplates\Starter\**" />
     </ItemGroup>
 
 </Project>

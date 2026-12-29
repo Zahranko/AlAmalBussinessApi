@@ -39,3 +39,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local HTML post templates (PostTemplates:Root default)
+AlAmalBusiness.Api/App_Data/

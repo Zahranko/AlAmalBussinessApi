@@ -36,9 +36,15 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         private readonly IAiRunQueue _queue;
         private readonly IMemoryCache _cache;
         private readonly IAiImageClient _images;
+        private readonly AlAmalBusiness.Application.Services.Interface.PostTemplates.IPostTemplateStore _templates;
+        private readonly AlAmalBusiness.Application.Services.Interface.PostTemplates.IPostRenderer _renderer;
 
-        public AiTeamService(IAiTeamRepo repo, IAiModelClient model, IMetaClient meta, IAiRunQueue queue, IMemoryCache cache, IAiImageClient images)
+        public AiTeamService(IAiTeamRepo repo, IAiModelClient model, IMetaClient meta, IAiRunQueue queue, IMemoryCache cache, IAiImageClient images,
+            AlAmalBusiness.Application.Services.Interface.PostTemplates.IPostTemplateStore templates,
+            AlAmalBusiness.Application.Services.Interface.PostTemplates.IPostRenderer renderer)
         {
+            _templates = templates;
+            _renderer = renderer;
             _repo = repo;
             _model = model;
             _meta = meta;
@@ -344,7 +350,40 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             return AiTeamResult<AiPostResponse>.Ok((await GetPostAsync(post.Id))!);
         }
 
-        public async Task<AiTeamResult<AiPostResponse>> ProduceAsync(int id)
+        public Task<AiTeamResult<AiPostResponse>> ProduceAsync(int id) => ProduceAsync(id, null);
+
+        // A post straight from a topic (the MCP server's create_post,
+        // 2026-12-29): skips Salma's idea and the reviews because the person
+        // who asked is the owner; Dana's caption, then the picture on an
+        // approved template. It ends Ready: waiting for the owner's review
+        // on the website, never published from here.
+        public async Task<AiTeamResult<AiPostResponse>> CreatePostFromTopicAsync(string topic, string? template)
+        {
+            topic = (topic ?? "").Trim();
+            if (topic.Length < 3) return AiTeamResult<AiPostResponse>.Fail("Write the post's topic.");
+            if (topic.Length > 500) return AiTeamResult<AiPostResponse>.Fail("The topic is too long (500 characters at most).");
+            template = string.IsNullOrWhiteSpace(template) ? null : template.Trim();
+            if (!_model.IsEnabled) return AiTeamResult<AiPostResponse>.Off();
+            if (!_images.IsEnabled)
+                return new AiTeamResult<AiPostResponse> { NotConfigured = true, Error = "No Gemini API key is set (Gemini:ApiKey), so no photo can be made." };
+            if (await _templates.GetApprovedAsync(template) == null)
+                return AiTeamResult<AiPostResponse>.Fail(template == null ? "No post template is approved yet." : "That template has no approved version.");
+
+            var post = new AiPost
+            {
+                Title = Clip(topic, 300),
+                Idea = topic,
+                TopicHint = topic,
+                Platform = "Instagram",
+                Format = "Image",
+                Status = AiPostStatus.Approved,
+            };
+            post.Events.Add(new AiPostEvent { Kind = AiPostEventKind.OwnerApproved, Text = "طلب منشور عبر Claude (MCP): " + topic });
+            await _repo.AddPostAsync(post);
+            return await ProduceAsync(post.Id, template);
+        }
+
+        private async Task<AiTeamResult<AiPostResponse>> ProduceAsync(int id, string? template)
         {
             if (!_model.IsEnabled) return AiTeamResult<AiPostResponse>.Off();
             var post = await _repo.GetPostForUpdateAsync(id);
@@ -372,7 +411,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             await _repo.AddUsageAsync(copy.Usage!);
             // جود goes straight on to the picture. If it fails the post is still
             // Ready, and the post page offers to try again.
-            if (_images.IsEnabled) await MakeImageAsync(post.Id);
+            if (_images.IsEnabled) await MakeImageAsync(post.Id, template: template);
             return AiTeamResult<AiPostResponse>.Ok((await GetPostAsync(post.Id))!);
         }
 
@@ -572,7 +611,15 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             r.Hashtags = string.IsNullOrWhiteSpace(p.Hashtags) ? new() : p.Hashtags.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
             r.CallToAction = p.CallToAction;
             r.ImageKey = p.ImageKey;
-            r.TemplateId = p.TemplateId;
+            if (WordsOf(p) is { } w)
+            {
+                r.Template = w.Template;
+                r.TemplateVersion = w.Version;
+                r.Line1 = w.Line1;
+                r.Line2 = w.Line2;
+                r.Category = w.Category;
+                r.PhotoPrompt = w.PhotoPrompt;
+            }
             r.PublishTo = p.PublishTo;
             r.ScheduledFor = p.ScheduledFor;
             r.PublishedAt = p.PublishedAt;

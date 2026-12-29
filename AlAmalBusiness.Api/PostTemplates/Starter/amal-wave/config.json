@@ -1,0 +1,13 @@
+{
+  "name": "موجة الأمل",
+  "version": 1,
+  "status": "draft",
+  "width": 1080,
+  "height": 1350,
+  "photo": { "x": 0, "y": 290, "width": 1080, "height": 1060, "focusX": 50, "focusY": 45 },
+  "slots": {
+    "line1": { "maxChars": 26, "group": "headline" },
+    "line2": { "maxChars": 26, "group": "headline" },
+    "category": { "maxChars": 24 }
+  }
+}
