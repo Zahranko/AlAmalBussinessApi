@@ -47,6 +47,7 @@ RUN \
         -p:DebugType=none \
         -o /app \
  && rm -f /app/appsettings.Development.json \
+ && chmod 755 /app/.playwright/node/linux-x64/node \
  && mkdir -p /dpkeys /appdata
 
 FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION}-noble AS final
@@ -55,11 +56,11 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 # Chromium's headless shell and the libraries it needs (apt runs inside the
 # Playwright installer). The driver is the one published with the app; its
 # Node binary itself needs libatomic1, which the runtime image lacks (without
-# it the install step exits 127, 2026-12-29).
+# it the install step exits 127, 2026-12-29). NuGet unpacks it without its
+# execute bit, so the build stage sets it (else Playwright can't start it).
 COPY --from=build /app/.playwright /tmp/pw/.playwright
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libatomic1 \
- && chmod +x /tmp/pw/.playwright/node/linux-x64/node \
  && /tmp/pw/.playwright/node/linux-x64/node /tmp/pw/.playwright/package/cli.js install --with-deps --only-shell chromium \
  && rm -rf /tmp/pw /var/lib/apt/lists/* \
  && chmod -R a+rX /ms-playwright
