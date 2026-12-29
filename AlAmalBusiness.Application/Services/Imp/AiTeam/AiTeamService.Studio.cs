@@ -55,6 +55,12 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             public bool Checked { get; set; }
             public string? TextPlace { get; set; }
             public string? TextTone { get; set; }
+            // The studio method: the one change this edit made, whether it was
+            // dropped (scored lower), the chosen draft, the full-quality render.
+            public string? Edit { get; set; }
+            public bool Dropped { get; set; }
+            public bool Picked { get; set; }
+            public bool Final { get; set; }
         }
 
         public async Task<AiTeamResult<AiPostResponse>> MakeImageAsync(int id, string? note = null, string? userId = null, int? templateId = null)
@@ -164,46 +170,56 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             var candidates = new List<Candidate>();
             string? stopNote = null;
             var settings = await _repo.GetSettingsAsync();
-
-            await Step(run, "draw");
-            var prompt = editFrom == null ? scenePrompt : EditPrompt(scenePrompt, job.Note!, drawTemplate);
-            var refs = Refs(editFrom, drawRef);
-            for (var round = 0; ; round++)
+            Candidate best;
+            var drafted = editFrom == null;
+            if (drafted)
             {
-                var drawn = await DrawLoggedAsync(prompt, refs, aspect, post.Id);
-                if (!drawn.Success)
-                {
-                    if (candidates.Count == 0) { Stop(run, AiRunStatus.Failed, drawn.Error ?? "The image could not be made. Try again."); return; }
-                    stopNote = drawn.Error;
-                    break;
-                }
-                var c = new Candidate { Bytes = drawn.Bytes, Raw = drawn.Bytes, Prompt = prompt };
-                if (framed)
-                {
-                    var look = _images.Frame(drawn.Bytes, template!.Bytes, aspect);
-                    if (look.Success) c.Bytes = look.Bytes;
-                }
-                candidates.Add(c);
-
-                await Step(run, $"check{round + 1}");
-                var fix = await CheckAsync(c, post, notes, template, templateRef, brand, style);
-                if (c.Pass || fix == null) break;
-                if (round >= MaxImageFixes) break;
-                if (await _repo.SpentSinceAsync(MonthStart) >= settings.MonthlyBudgetUsd) { stopNote = "budget"; break; }
-
-                await Step(run, $"fix{round + 1}");
-                prompt = FixPrompt(scenePrompt, fix, drawTemplate, framed);
-                refs = Refs(c.Raw, drawRef);
+                // The studio method (2026-12-29): brief -> drafts -> pick ->
+                // one change at a time -> the final render.
+                var outcome = await DraftStudioAsync(run, post, notes, template, templateRef, brand, style, aspect, framed, drawTemplate, drawRef, scenePrompt, settings, candidates);
+                if (outcome.Error != null) { Stop(run, AiRunStatus.Failed, outcome.Error); return; }
+                best = outcome.Best!;
+                stopNote = outcome.StopNote;
             }
+            else
+            {
+                // The owner's note on the current picture: edit that picture
+                // at full quality, check, and fix (one change at a time).
+                await Step(run, "draw");
+                var prompt = EditPrompt(scenePrompt, job.Note!, drawTemplate);
+                var refs = Refs(editFrom, drawRef);
+                for (var round = 0; ; round++)
+                {
+                    var drawn = await DrawLoggedAsync(prompt, refs, aspect, post.Id);
+                    if (!drawn.Success)
+                    {
+                        if (candidates.Count == 0) { Stop(run, AiRunStatus.Failed, drawn.Error ?? "The image could not be made. Try again."); return; }
+                        stopNote = drawn.Error;
+                        break;
+                    }
+                    var c = NewCandidate(drawn.Bytes, prompt, framed, template, aspect);
+                    candidates.Add(c);
 
-            // The best one: a passing picture first, then the highest score,
-            // then the later (more fixed) one.
-            var best = candidates
-                .Select((x, i) => (x, i))
-                .OrderByDescending(p => p.x.Pass)
-                .ThenByDescending(p => p.x.Checked ? p.x.Score : 0)
-                .ThenByDescending(p => p.i)
-                .First().x;
+                    await Step(run, $"check{round + 1}");
+                    var fix = await CheckAsync(c, post, notes, template, templateRef, brand, style);
+                    if (c.Pass || fix == null) break;
+                    if (round >= MaxImageFixes) break;
+                    if (await _repo.SpentSinceAsync(MonthStart) >= settings.MonthlyBudgetUsd) { stopNote = "budget"; break; }
+
+                    await Step(run, $"fix{round + 1}");
+                    prompt = FixPrompt(scenePrompt, fix, drawTemplate, framed);
+                    refs = Refs(c.Raw, drawRef);
+                }
+
+                // A passing picture first, then the highest score, then the
+                // later (more fixed) one.
+                best = candidates
+                    .Select((x, i) => (x, i))
+                    .OrderByDescending(p => p.x.Pass)
+                    .ThenByDescending(p => p.x.Checked ? p.x.Score : 0)
+                    .ThenByDescending(p => p.i)
+                    .First().x;
+            }
 
             // The words go on now, where Joud saw room for them on this picture.
             var brief = Brief(post);
@@ -234,16 +250,22 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 PostId = post.Id,
                 Kind = AiPostEventKind.Image,
                 Member = AiMember.Designer,
-                Text = StudioReport(candidates, best, job.Note != null, editFrom != null, stopNote) + WordsNote(words, finished.TextSkipped),
+                Text = (drafted ? DraftReport(candidates, best, job.Note != null, stopNote) : StudioReport(candidates, best, job.Note != null, editFrom != null, stopNote))
+                    + WordsNote(words, finished.TextSkipped),
             });
             run.IdeasCreated = candidates.Count;
             run.Status = AiRunStatus.Done;
         }
 
-        private async Task<AiImageResult> DrawLoggedAsync(string prompt, IReadOnlyList<AiImageInput> refs, string aspect, int postId)
+        private async Task<AiImageResult> DrawLoggedAsync(string prompt, IReadOnlyList<AiImageInput> refs, string aspect, int postId, bool draft = false)
         {
-            var drawn = await _images.DrawAsync(prompt, refs, aspect);
-            await _repo.AddUsageAsync(new AiUsage
+            var drawn = await _images.DrawAsync(prompt, refs, aspect, draft: draft);
+            await LogDrawAsync(drawn, postId);
+            return drawn;
+        }
+
+        private Task LogDrawAsync(AiImageResult drawn, int postId) =>
+            _repo.AddUsageAsync(new AiUsage
             {
                 Member = AiMember.Designer,
                 Model = drawn.Model,
@@ -252,7 +274,16 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
                 CostUsd = drawn.CostUsd,
                 Failed = !drawn.Success,
             });
-            return drawn;
+
+        private Candidate NewCandidate(byte[] raw, string prompt, bool framed, AiTemplate? template, string aspect)
+        {
+            var c = new Candidate { Bytes = raw, Raw = raw, Prompt = prompt };
+            if (framed)
+            {
+                var look = _images.Frame(raw, template!.Bytes, aspect);
+                if (look.Success) c.Bytes = look.Bytes;
+            }
+            return c;
         }
 
         // Joud looks at the picture. Fills the candidate; answers the fix to
@@ -260,6 +291,20 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         // in which case the picture is kept as it is).
         private async Task<string?> CheckAsync(Candidate c, AiPost post, IReadOnlyList<string> notes, AiTemplate? template, AiImageInput? templateRef,
             AiTeamSettings brand, AiStyleGuide? style)
+        {
+            var images = new List<AiImageInput> { new() { Bytes = c.Bytes, ContentType = "image/jpeg" } };
+            if (templateRef != null) images.Add(templateRef);
+
+            var check = await Run(AiMember.Designer, "image-check", post.Id, AiTeamPrompts.ImageCheck, CheckBrief(post, notes, template, brand, style), AiTeamPrompts.ImageCheckSchema, 1500, "medium",
+                images: images, smart: true);
+            if (check.Error != null) return null;
+            await _repo.AddUsageAsync(check.Usage!);
+            return ReadCheck(c, check.Json!.Value);
+        }
+
+        // What Joud checks a picture against: the brief, the template, the
+        // owner's notes, the brand and Reem's lessons.
+        private static string CheckBrief(AiPost post, IReadOnlyList<string> notes, AiTemplate? template, AiTeamSettings brand, AiStyleGuide? style)
         {
             var text = new StringBuilder();
             text.AppendLine($"The post: {post.Title} ({post.Procedure}).");
@@ -274,14 +319,12 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             text.AppendLine("Brand: " + BrandEn(brand));
             text.AppendLine(HouseStyleEn);
             if (StyleEn(style) is { Length: > 0 } styleLine) text.AppendLine(styleLine.Trim());
-            var images = new List<AiImageInput> { new() { Bytes = c.Bytes, ContentType = "image/jpeg" } };
-            if (templateRef != null) images.Add(templateRef);
+            return text.ToString();
+        }
 
-            var check = await Run(AiMember.Designer, "image-check", post.Id, AiTeamPrompts.ImageCheck, text.ToString(), AiTeamPrompts.ImageCheckSchema, 1500, "medium",
-                images: images, smart: true);
-            if (check.Error != null) return null;
-            await _repo.AddUsageAsync(check.Usage!);
-            var j = check.Json!.Value;
+        // Fills the candidate from a check answer; returns the fix, or null.
+        private static string? ReadCheck(Candidate c, JsonElement j)
+        {
             c.Checked = true;
             c.Pass = j.TryGetProperty("pass", out var p) && p.ValueKind == JsonValueKind.True;
             c.Score = j.TryGetProperty("score", out var s) && s.TryGetInt32(out var n) ? Math.Clamp(n, 1, 10) : 5;
@@ -291,7 +334,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             c.TextTone = Str(j, "textTone") is "light" or "dark" ? Str(j, "textTone") : null;
             var fix = Clip(Str(j, "fix"), 1500);
             if (c.Pass) return null;
-            if (fix.Length == 0) fix = c.Problems.Count > 0 ? "Fix these problems: " + string.Join("; ", c.Problems) : "";
+            if (fix.Length == 0) fix = c.Problems.Count > 0 ? "Keep everything exactly the same, but fix this: " + c.Problems[0] : "";
             return fix.Length == 0 ? null : fix;
         }
 

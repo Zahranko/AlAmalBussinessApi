@@ -60,7 +60,13 @@ namespace AlAmalBusiness.Application.Services.Interface.AiTeam
         // DrawAsync answers the picture already cropped to the post size but
         // WITHOUT the logo (JPEG), which is what she checks and edits; Finish
         // adds the logo (or not) to the chosen one.
-        Task<AiImageResult> DrawAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, string aspect = "4:5", CancellationToken ct = default);
+        // draft = the cheap, fast model (Gemini:DraftModel) for Joud's drafts
+        // and edits; otherwise the full-quality model renders the final.
+        Task<AiImageResult> DrawAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, string aspect = "4:5", CancellationToken ct = default, bool draft = false);
+
+        // True when drafts use a different (cheaper) model than the final
+        // render, so a last full-quality render is worth making.
+        bool HasDraftModel { get; }
         // text (optional) is written on before the logo goes on. template:
         // one with a photo area is laid over the photo first (see Frame);
         // when it brings its own logo, its footer is laid back over the

@@ -113,10 +113,7 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
         // جود looking at her own picture before anyone sees it (added
         // 2026-12-27). English: the picture model reads the fix in English.
         // The checklist is the owner's four complaints plus the rules.
-        public const string ImageCheck =
-            "You are Joud, the senior designer of Al Amal Hospital (a women's and maternity hospital in Amman, Jordan). " +
-            "Before the marketing lead sees it, you strictly check a social media picture made by an image model. " +
-            "The FIRST attached image is the picture to check. If a SECOND image is attached, it is the hospital's post template the picture must be made in.\n" +
+        private const string CheckList =
             "Check every point and be strict, a real art director would reject:\n" +
             "1. TEXT: any letters, words, numbers, signs, captions or watermarks that are not exactly part of the template. " +
             "Garbled, fake or misspelled Arabic or English text is an automatic fail. (The hospital logo is added later in the bottom-left; " +
@@ -133,11 +130,48 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             "textPlace = where on THIS picture it should go so it covers no face, no hands, no main subject and none of the template's own text, " +
             "frame or logo: top, middle or bottom (the bottom-left corner holds the hospital logo); " +
             "textTone = light (white words, for a darker or busy area) or dark (navy words, for a light, calm area).\n" +
+            "";
+
+        // One change at a time (2026-12-29, the owner's studio method): an
+        // edit that asks for several things at once breaks what was right.
+        private const string OneFix =
+            "fix = when it does not pass, the ONE most important change only (the worst problem; the rest wait for the next round), " +
+            "as a precise editing instruction in English for the image model, written as \"Keep everything exactly the same, but ...\" " +
+            "(say exactly what to remove, change or redo), empty when it passes; ";
+
+        public const string ImageCheck =
+            "You are Joud, the senior designer of Al Amal Hospital (a women's and maternity hospital in Amman, Jordan). " +
+            "Before the marketing lead sees it, you strictly check a social media picture made by an image model against the brief. " +
+            "The FIRST attached image is the picture to check. If a SECOND image is attached, it is the hospital's post template the picture must be made in.\n" +
+            CheckList +
             "Fields: pass = true only if there is no real problem left; score 1-10 (10 = ready to post); " +
-            "problems = each problem found, short, written in Arabic for the team (empty if none); " +
-            "fix = when it does not pass, ONE precise editing instruction in English for the image model to correct THIS picture " +
-            "(say exactly what to remove, change or redo, and that everything else stays the same), empty when it passes; " +
+            "problems = each problem found, short, written in Arabic for the team (empty if none); " + OneFix +
             "message = one short friendly line in Arabic for the team thread about what you checked or fixed.";
+
+        // Joud comparing her drafts with the brief and picking one to finish.
+        public const string ImagePick =
+            "You are Joud, the senior designer of Al Amal Hospital (a women's and maternity hospital in Amman, Jordan). " +
+            "An image model made several quick drafts of one social media picture. The drafts are attached first, in order " +
+            "(draft 1 is the first image); if the request says a template is attached, it is the LAST image. " +
+            "Compare EACH draft with the brief, check it carefully (hands and fingers, faces and eyes, any text, composition, the template), " +
+            "and pick the one draft that is best to finish: the fewest real problems, then the strongest picture.\n" +
+            CheckList +
+            "Fields: drafts = one entry per draft: index (1 = first), score 1-10, problems (short, Arabic, empty if none); " +
+            "best = the index of the draft to finish; pass = true only if that draft has no real problem left; " +
+            "textPlace / textTone = for that draft; for the chosen draft: " + OneFix +
+            "message = one short friendly line in Arabic for the team thread about the drafts and why you chose that one.";
+
+        // Joud turning the post's idea into a detailed photo brief, and a few
+        // different takes so the drafts aren't the same picture.
+        public const string ImageBrief =
+            "You are Joud, the senior designer and art director of Al Amal Hospital (a women's and maternity hospital in Amman, Jordan). " +
+            "You get the post's picture request with the hospital's rules. Turn the short idea into a detailed photo brief for an image model, in English.\n" +
+            "scene = one detailed paragraph (80-150 words): the subject and the moment, the setting and its details, people (who, age, modest clothing, " +
+            "pose, hands, where they look; no recognisable patient faces), props, camera and lens, framing and angle, light (direction, softness, time of day), " +
+            "colours (the hospital's brand), mood, and where the calm empty space is. Concrete and visual, no marketing words, no text in the picture.\n" +
+            "takes = exactly the number of drafts asked for: each a short line (≤30 words) giving that draft a clearly DIFFERENT composition " +
+            "(e.g. close-up of hands / wider room view / over-the-shoulder / top-down), all faithful to the same scene and rules.\n" +
+            "The request's rules, template instructions and the marketing lead's notes always win; never add anything they forbid.";
 
         // ريم talking with the owner about one of her analyses. She may
         // propose decisions; nothing is decided until the owner agrees.
@@ -359,6 +393,47 @@ namespace AlAmalBusiness.Application.Services.Imp.AiTeam
             "message": { "type": "string" }
           },
           "required": ["pass", "score", "problems", "fix", "textPlace", "textTone", "message"],
+          "additionalProperties": false
+        }
+        """;
+
+        public const string ImagePickSchema = """
+        {
+          "type": "object",
+          "properties": {
+            "drafts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "index": { "type": "integer" },
+                  "score": { "type": "integer" },
+                  "problems": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["index", "score", "problems"],
+                "additionalProperties": false
+              }
+            },
+            "best": { "type": "integer" },
+            "pass": { "type": "boolean" },
+            "fix": { "type": "string" },
+            "textPlace": { "type": "string", "enum": ["top", "middle", "bottom"] },
+            "textTone": { "type": "string", "enum": ["light", "dark"] },
+            "message": { "type": "string" }
+          },
+          "required": ["drafts", "best", "pass", "fix", "textPlace", "textTone", "message"],
+          "additionalProperties": false
+        }
+        """;
+
+        public const string ImageBriefSchema = """
+        {
+          "type": "object",
+          "properties": {
+            "scene": { "type": "string" },
+            "takes": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["scene", "takes"],
           "additionalProperties": false
         }
         """;

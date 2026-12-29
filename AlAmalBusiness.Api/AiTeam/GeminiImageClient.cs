@@ -32,6 +32,10 @@ namespace AlAmalBusiness.Api.AiTeam
         private readonly string? _key;
         private readonly string _model;
         private readonly decimal _cost;
+        private readonly string _draftModel;
+        private readonly decimal _draftCost;
+        private readonly string? _size;
+        private readonly string? _draftSize;
         private readonly string _publicBase;
 
         public GeminiImageClient(HttpClient http, IConfiguration config, ILogger<GeminiImageClient> logger)
@@ -43,11 +47,28 @@ namespace AlAmalBusiness.Api.AiTeam
             var model = config["Gemini:ImageModel"]?.Trim();
             _model = string.IsNullOrEmpty(model) ? "gemini-2.5-flash-image" : model;
             _cost = decimal.TryParse(config["Gemini:ImageCostUsd"], NumberStyles.Number, CultureInfo.InvariantCulture, out var c) ? c : 0.039m;
+            // Drafts: the cheap image model (blank = the same as the final).
+            var draft = config["Gemini:DraftModel"]?.Trim();
+            _draftModel = string.IsNullOrEmpty(draft) ? _model : draft;
+            // imageSize per model ("1K", "2K", "4K"; blank = the model's own);
+            // the original Nano Banana (gemini-2.5-flash-image) takes none.
+            _size = SizeFor(config["Gemini:ImageSize"], _model);
+            _draftSize = _draftModel == _model ? _size : SizeFor(config["Gemini:DraftImageSize"], _draftModel);
+            _draftCost = _draftModel == _model ? _cost
+                : decimal.TryParse(config["Gemini:DraftCostUsd"], NumberStyles.Number, CultureInfo.InvariantCulture, out var dc) ? dc : 0.039m;
             var baseUrl = config["AiTeam:PublicBaseUrl"]?.Trim().TrimEnd('/');
             _publicBase = string.IsNullOrEmpty(baseUrl) ? "https://businessapi.alamalhospitaljo.com" : baseUrl;
         }
 
+        private static string? SizeFor(string? size, string model)
+        {
+            size = size?.Trim().ToUpperInvariant();
+            if (string.IsNullOrEmpty(size) || model.StartsWith("gemini-2.5-flash-image", StringComparison.OrdinalIgnoreCase)) return null;
+            return size is "1K" or "2K" or "4K" ? size : null;
+        }
+
         public bool IsEnabled => _key != null;
+        public bool HasDraftModel => _draftModel != _model;
 
         public string PublicUrl(Guid key) => $"{_publicBase}/api/public/ai-images/{key:N}.jpg";
 
@@ -238,10 +259,13 @@ namespace AlAmalBusiness.Api.AiTeam
             }
         }
 
-        public async Task<AiImageResult> DrawAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, string aspect = "4:5", CancellationToken ct = default)
+        public async Task<AiImageResult> DrawAsync(string prompt, IReadOnlyList<AiImageInput>? references = null, string aspect = "4:5", CancellationToken ct = default, bool draft = false)
         {
             if (aspect is not ("4:5" or "1:1" or "16:9")) aspect = "4:5";
-            var fail = (string error) => new AiImageResult { Error = error, Model = _model };
+            var model = draft ? _draftModel : _model;
+            var cost = draft ? _draftCost : _cost;
+            var size = draft ? _draftSize : _size;
+            var fail = (string error) => new AiImageResult { Error = error, Model = model };
             if (_key == null) return fail("No Gemini API key is set.");
 
             var parts = new List<object>();
@@ -254,14 +278,17 @@ namespace AlAmalBusiness.Api.AiTeam
                 generationConfig = new
                 {
                     responseModalities = new[] { "IMAGE" },
-                    imageConfig = new { aspectRatio = aspect },
+                    // The final at 2K is sharper once shrunk to the post size.
+                    imageConfig = size != null
+                        ? (object)new { aspectRatio = aspect, imageSize = size }
+                        : new { aspectRatio = aspect },
                 },
             });
 
             byte[] raw;
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Post, $"v1beta/models/{Uri.EscapeDataString(_model)}:generateContent")
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"v1beta/models/{Uri.EscapeDataString(model)}:generateContent")
                 {
                     Content = new StringContent(body, Encoding.UTF8, "application/json"),
                 };
@@ -303,12 +330,12 @@ namespace AlAmalBusiness.Api.AiTeam
             // Cropped to the post size, no logo yet: what جود checks and edits.
             try
             {
-                return new AiImageResult { Success = true, Bytes = Compose(raw, false, HeightFor(aspect)), ContentType = "image/jpeg", Model = _model, CostUsd = _cost };
+                return new AiImageResult { Success = true, Bytes = Compose(raw, false, HeightFor(aspect)), ContentType = "image/jpeg", Model = model, CostUsd = cost };
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Couldn't read the AI image");
-                return new AiImageResult { Error = "The picture was made but couldn't be read.", Model = _model, CostUsd = _cost };
+                return new AiImageResult { Error = "The picture was made but couldn't be read.", Model = model, CostUsd = cost };
             }
         }
 
